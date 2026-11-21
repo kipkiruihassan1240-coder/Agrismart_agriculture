@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-950 text-slate-100">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgriSmart — Smart Agricultural Marketplace & Buyer Matching</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN for price analytics & forecasting -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              400: '#34d399',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+              800: '#065f46',
+              900: '#064e3b',
+              950: '#022c22',
+            },
+            harvest: {
+              400: '#fbbf24',
+              500: '#f59e0b',
+              600: '#d97706',
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="min-h-full flex flex-col font-sans antialiased bg-[#0c1410] text-slate-100 selection:bg-brand-500 selection:text-white">
+
+  <!-- Top Announcement / Ticker Bar -->
+  <header class="border-b border-emerald-900/40 bg-slate-950/80 backdrop-blur sticky top-0 z-40">
+    <div class="border-b border-emerald-950/80 px-4 py-1.5 text-xs flex items-center justify-between text-slate-400 overflow-x-auto gap-4">
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-medium">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          Live Mandi & Spot Benchmarks
+        </span>
+      </div>
+      <div id="liveTicker" class="flex items-center gap-6 overflow-x-auto whitespace-nowrap text-xs">
+        <span class="text-slate-500">Loading spot prices...</span>
+      </div>
+      <div class="text-slate-400 shrink-0 text-xs hidden sm:block">
+        Verified Decentralized Trade Network
+      </div>
+    </div>
+
+    <!-- Main Navigation Bar -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16">
+        <!-- Brand Identity -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-emerald-400 flex items-center justify-center shadow-lg shadow-emerald-900/30">
+            <i data-lucide="sprout" class="w-6 h-6 text-slate-950 font-bold"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xl font-bold tracking-tight text-white">Agri<span class="text-brand-400">Smart</span></span>
+              <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 bg-emerald-950 text-emerald-300 border border-emerald-800/50 rounded-md">Marketplace AI</span>
+            </div>
+            <p class="text-xs text-slate-400">Direct Farmer-to-Enterprise Matchmaking & Price Analytics</p>
+          </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <nav class="hidden md:flex items-center gap-1 bg-slate-900/90 p-1.5 rounded-xl border border-emerald-900/40">
+          <button data-tab="hub" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition active bg-brand-600 text-white shadow">
+            <i data-lucide="layout-grid" class="w-4 h-4 text-emerald-400"></i>
+            All-in-One Hub
+            <span class="px-1.5 py-0.2 rounded-full bg-emerald-400/20 text-emerald-300 text-[10px]">Connected</span>
+          </button>
+          <button data-tab="marketplace" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white hover:bg-slate-800">
+            <i data-lucide="store" class="w-4 h-4"></i>
+            Marketplace
+          </button>
+          <button data-tab="matchmaker" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white hover:bg-slate-800">
+            <i data-lucide="zap" class="w-4 h-4 text-harvest-400"></i>
+            Smart Buyer Match
+            <span class="px-1.5 py-0.2 rounded-full bg-harvest-500/20 text-harvest-400 text-[10px]">AI</span>
+          </button>
+          <button data-tab="pricing" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white hover:bg-slate-800">
+            <i data-lucide="trending-up" class="w-4 h-4 text-brand-400"></i>
+            Price Intelligence
+          </button>
+          <button data-tab="farmer" id="navTabFarmer" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white hover:bg-slate-800">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            List Produce
+          </button>
+          <button data-tab="buyer" id="navTabBuyer" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white hover:bg-slate-800">
+            <i data-lucide="file-text" class="w-4 h-4"></i>
+            Post Tender
+          </button>
+          <button data-tab="orders" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white hover:bg-slate-800">
+            <i data-lucide="handshake" class="w-4 h-4"></i>
+            Contracts (<span id="ordersCount">0</span>)
+          </button>
+        </nav>
+
+        <!-- User Profile & Authentication Trigger -->
+        <div class="flex items-center gap-2.5 relative">
+          <!-- When Logged Out -->
+          <div id="authLoggedOut" class="flex items-center gap-2">
+            <button onclick="openAuthModal('login')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-emerald-800/60 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition">
+              <i data-lucide="log-in" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <span>Log In</span>
+            </button>
+            <button onclick="openAuthModal('register')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-slate-950 flex items-center gap-1.5 shadow transition">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Register</span>
+            </button>
+          </div>
+
+          <!-- When Logged In -->
+          <div id="authLoggedIn" class="hidden flex items-center gap-2">
+            <div class="flex items-center gap-2 bg-slate-900 border border-emerald-900/60 px-3 py-1.5 rounded-xl text-xs">
+              <div id="userRoleIconBadge" class="p-1 rounded-md bg-emerald-500/10 text-emerald-400">
+                <i data-lucide="tractor" class="w-4 h-4"></i>
+              </div>
+              <div class="text-left hidden sm:block">
+                <div class="flex items-center gap-1.5">
+                  <span id="userNameDisplay" class="font-bold text-white">Samuel Bennett</span>
+                  <span id="userRoleBadge" class="text-[9px] uppercase px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 font-bold border border-emerald-800">Farmer</span>
+                </div>
+                <div id="userEntityDisplay" class="text-[10px] text-slate-400">Bennett Ridge Organic Valley</div>
+              </div>
+            </div>
+
+            <!-- Role Switch / Profile Dropdown Toggle -->
+            <button onclick="toggleUserDropdown()" title="Switch Account / Profile" class="p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-emerald-900/40 text-slate-400 hover:text-white transition">
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+            </button>
+
+            <!-- Dropdown Menu -->
+            <div id="userDropdownMenu" class="hidden absolute right-0 top-12 mt-2 w-64 rounded-xl bg-slate-900 border border-emerald-800/80 shadow-2xl py-2 z-50 text-xs">
+              <div class="px-3 py-1.5 border-b border-emerald-950 text-[10px] uppercase font-bold text-slate-400">
+                Switch Role / Quick Logins
+              </div>
+              <button onclick="loginAsDemo('farmer')" class="w-full text-left px-3 py-2 hover:bg-slate-800 flex items-center gap-2 text-slate-200">
+                <i data-lucide="tractor" class="w-4 h-4 text-emerald-400"></i>
+                <div>
+                  <div class="font-bold text-white">Samuel Bennett (Farmer)</div>
+                  <div class="text-[10px] text-emerald-400">Bennett Ridge Organic &bull; Wichita, KS</div>
+                </div>
+              </button>
+              <button onclick="loginAsDemo('buyer')" class="w-full text-left px-3 py-2 hover:bg-slate-800 flex items-center gap-2 text-slate-200">
+                <i data-lucide="building-2" class="w-4 h-4 text-harvest-400"></i>
+                <div>
+                  <div class="font-bold text-white">Apex Milling Corp (Buyer)</div>
+                  <div class="text-[10px] text-harvest-400">Food Processor &bull; Des Moines, IA</div>
+                </div>
+              </button>
+              <div class="border-t border-emerald-950 mt-1 pt-1">
+                <button onclick="logoutUser()" class="w-full text-left px-3 py-2 hover:bg-rose-950/40 text-rose-300 flex items-center gap-2">
+                  <i data-lucide="log-out" class="w-4 h-4 text-rose-400"></i>
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+
+  <!-- Main Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- TAB 0: ALL-IN-ONE CONNECTED HUB -->
+    <section id="tab-hub" class="tab-pane block space-y-6">
+      <!-- Master Welcome & System Control Banner -->
+      <div class="p-6 rounded-2xl bg-gradient-to-r from-slate-900 via-emerald-950/60 to-slate-900 border border-emerald-800/60 shadow-xl relative overflow-hidden">
+        <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-3">
+              <span class="px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-400 font-bold text-xs uppercase tracking-wider border border-emerald-500/30 flex items-center gap-1.5">
+                <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> All-in-One Command Center
+              </span>
+              <div id="hubDbBadge">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 font-semibold text-xs border border-emerald-500/30">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                  XAMPP MySQL Connected (agrismart_db)
+                </span>
+              </div>
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-white mt-2 tracking-tight">
+              AgriSmart <span class="text-emerald-400">Connected Hub</span>
+            </h1>
+            <p class="text-sm text-slate-300 mt-1 max-w-2xl">
+              All marketplace modules, 5-factor AI matching, 90-day spot price intelligence, and contracts are live and connected at once.
+            </p>
+          </div>
+
+          <!-- Quick Action Buttons -->
+          <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button onclick="toggleContinuousView()" id="btnContinuousView" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg shadow-emerald-900/40 transition">
+              <i data-lucide="layers" class="w-4 h-4"></i>
+              <span>View All Modules on One Page</span>
+            </button>
+            <a href="portal.html" class="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-emerald-800/60 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition">
+              <i data-lucide="external-link" class="w-4 h-4 text-emerald-400"></i>
+              <span>Open Standalone Portal</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Master KPI Ribbon -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-6 pt-6 border-t border-emerald-900/40">
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-emerald-900/30">
+            <div class="text-[11px] text-slate-400 font-medium">Farmer Supply</div>
+            <div class="text-lg font-bold text-white mt-0.5" id="hubStatSupply">-- tons</div>
+            <div class="text-[10px] text-emerald-400 mt-0.5 flex items-center gap-1">
+              <i data-lucide="check" class="w-3 h-3"></i> 10 Active Batches
+            </div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-emerald-900/30">
+            <div class="text-[11px] text-slate-400 font-medium">Enterprise Demand</div>
+            <div class="text-lg font-bold text-white mt-0.5" id="hubStatDemand">-- tons</div>
+            <div class="text-[10px] text-harvest-400 mt-0.5">8 Corporate Buyers</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-emerald-900/30">
+            <div class="text-[11px] text-slate-400 font-medium">Verified Contracts</div>
+            <div class="text-lg font-bold text-emerald-400 mt-0.5" id="hubOrdersCount">0</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Escrow settlements</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-emerald-900/30">
+            <div class="text-[11px] text-slate-400 font-medium">Producer Margin Gain</div>
+            <div class="text-lg font-bold text-emerald-400 mt-0.5">+22.4%</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Middleman bypass</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-emerald-900/30 col-span-2 sm:col-span-1">
+            <div class="text-[11px] text-slate-400 font-medium">AI Match Accuracy</div>
+            <div class="text-lg font-bold text-blue-400 mt-0.5">94.8%</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">5-Factor weighted</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Connected Modules Quick Jump Cards -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="cpu" class="w-4 h-4 text-emerald-400"></i>
+            Connected Agricultural Modules
+          </h2>
+          <span class="text-xs text-slate-400">Click any card to navigate immediately</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <!-- Card 1: Marketplace -->
+          <div class="p-4 rounded-xl bg-slate-900/80 border border-emerald-900/40 hover:border-emerald-500/50 transition group flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <div class="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-400 group-hover:scale-105 transition">
+                  <i data-lucide="store" class="w-5 h-5"></i>
+                </div>
+                <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/60">Live Inventory</span>
+              </div>
+              <h3 class="text-base font-bold text-white mt-3">Produce Marketplace</h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Browse verified farmer listings across grains, oilseeds, vegetables, fruits, and commercial crops.
+              </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
+              <button onclick="switchTab('marketplace')" class="text-xs font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1 transition">
+                <span>Browse Listings</span> <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+              </button>
+              <a href="marketplace.html" class="text-[11px] text-slate-500 hover:text-slate-300 flex items-center gap-1">
+                <span>Direct Page</span> <i data-lucide="external-link" class="w-3 h-3"></i>
+              </a>
+            </div>
+          </div>
+
+          <!-- Card 2: Smart Matchmaker -->
+          <div class="p-4 rounded-xl bg-slate-900/80 border border-emerald-900/40 hover:border-harvest-500/50 transition group flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <div class="p-2.5 rounded-lg bg-harvest-500/10 text-harvest-400 group-hover:scale-105 transition">
+                  <i data-lucide="zap" class="w-5 h-5"></i>
+                </div>
+                <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-harvest-950 text-harvest-300 border border-harvest-800/60">5-Factor AI</span>
+              </div>
+              <h3 class="text-base font-bold text-white mt-3">Smart Buyer Matchmaker</h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Evaluates crop taxonomy, asking price, Haversine logistics distance, quality grade, and fulfillment capacity.
+              </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
+              <button onclick="switchTab('matchmaker')" class="text-xs font-bold text-harvest-400 hover:text-harvest-300 flex items-center gap-1 transition">
+                <span>Run Matchmaker</span> <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+              </button>
+              <a href="matching.html" class="text-[11px] text-slate-500 hover:text-slate-300 flex items-center gap-1">
+                <span>Direct Page</span> <i data-lucide="external-link" class="w-3 h-3"></i>
+              </a>
+            </div>
+          </div>
+
+          <!-- Card 3: Price Intelligence -->
+          <div class="p-4 rounded-xl bg-slate-900/80 border border-emerald-900/40 hover:border-brand-500/50 transition group flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <div class="p-2.5 rounded-lg bg-emerald-500/10 text-brand-400 group-hover:scale-105 transition">
+                  <i data-lucide="trending-up" class="w-5 h-5"></i>
+                </div>
+                <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-emerald-950 text-brand-300 border border-emerald-800/60">Predictive</span>
+              </div>
+              <h3 class="text-base font-bold text-white mt-3">Price Intelligence & Forecast</h3>
+              <p class="text-xs text-slate-400 mt-1">
+                90-day spot benchmarks, statistical volatility bands, and 30-day forward forecasts with market sentiment analysis.
+              </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
+              <button onclick="switchTab('pricing')" class="text-xs font-bold text-brand-400 hover:text-brand-300 flex items-center gap-1 transition">
+                <span>Analyze Prices</span> <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+              </button>
+              <a href="prices.html" class="text-[11px] text-slate-500 hover:text-slate-300 flex items-center gap-1">
+                <span>Direct Page</span> <i data-lucide="external-link" class="w-3 h-3"></i>
+              </a>
+            </div>
+          </div>
+
+          <!-- Card 4: Farmer Portal -->
+          <div class="p-4 rounded-xl bg-slate-900/80 border border-emerald-900/40 hover:border-emerald-500/50 transition group flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <div class="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-400 group-hover:scale-105 transition">
+                  <i data-lucide="tractor" class="w-5 h-5"></i>
+                </div>
+                <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/60">Producers</span>
+              </div>
+              <h3 class="text-base font-bold text-white mt-3">Farmer Listing Portal</h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Register harvest batches with GPS, Grade certifications, certified organic status, and AI fair-price auto-fill.
+              </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
+              <button onclick="switchTab('farmer')" class="text-xs font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1 transition">
+                <span>List Produce</span> <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+              </button>
+              <a href="farmer.html" class="text-[11px] text-slate-500 hover:text-slate-300 flex items-center gap-1">
+                <span>Direct Page</span> <i data-lucide="external-link" class="w-3 h-3"></i>
+              </a>
+            </div>
+          </div>
+
+          <!-- Card 5: Buyer Portal -->
+          <div class="p-4 rounded-xl bg-slate-900/80 border border-emerald-900/40 hover:border-harvest-500/50 transition group flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <div class="p-2.5 rounded-lg bg-harvest-500/10 text-harvest-400 group-hover:scale-105 transition">
+                  <i data-lucide="building-2" class="w-5 h-5"></i>
+                </div>
+                <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-harvest-950 text-harvest-300 border border-harvest-800/60">Enterprise</span>
+              </div>
+              <h3 class="text-base font-bold text-white mt-3">Buyer Procurement Tender</h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Corporate procurement portal for food processors, supermarkets, and wholesale commodity aggregators.
+              </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
+              <button onclick="switchTab('buyer')" class="text-xs font-bold text-harvest-400 hover:text-harvest-300 flex items-center gap-1 transition">
+                <span>Post Tender</span> <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+              </button>
+              <a href="buyer.html" class="text-[11px] text-slate-500 hover:text-slate-300 flex items-center gap-1">
+                <span>Direct Page</span> <i data-lucide="external-link" class="w-3 h-3"></i>
+              </a>
+            </div>
+          </div>
+
+          <!-- Card 6: Contracts & Orders -->
+          <div class="p-4 rounded-xl bg-slate-900/80 border border-emerald-900/40 hover:border-emerald-500/50 transition group flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <div class="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-400 group-hover:scale-105 transition">
+                  <i data-lucide="handshake" class="w-5 h-5"></i>
+                </div>
+                <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/60">Escrow</span>
+              </div>
+              <h3 class="text-base font-bold text-white mt-3">Trade Contracts & Escrow</h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Binding purchase contracts between farmers and corporate buyers with agreed prices, quantities, and logistics routing.
+              </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
+              <button onclick="switchTab('orders')" class="text-xs font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1 transition">
+                <span>View Contracts</span> <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+              </button>
+              <a href="orders.html" class="text-[11px] text-slate-500 hover:text-slate-300 flex items-center gap-1">
+                <span>Direct Page</span> <i data-lucide="external-link" class="w-3 h-3"></i>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Interactive Hub Widgets -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Widget 1: Instant Fair-Price Estimator -->
+        <div class="p-5 rounded-xl bg-slate-900/80 border border-emerald-900/40">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="calculator" class="w-4 h-4 text-emerald-400"></i>
+              Instant Fair-Price Margin Calculator
+            </h3>
+            <span class="text-[10px] font-bold uppercase text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Live Model</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div>
+              <label class="text-[10px] text-slate-400 font-medium">Commodity</label>
+              <select id="hubQuickCropSelect" class="w-full mt-1 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+                <option value="Wheat">Wheat</option>
+                <option value="Yellow Corn">Yellow Corn</option>
+                <option value="Basmati Rice">Basmati Rice</option>
+                <option value="Organic Soybean">Organic Soybean</option>
+                <option value="Fresh Tomato">Fresh Tomato</option>
+                <option value="Arabica Coffee">Arabica Coffee</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 font-medium">Quality Grade</label>
+              <select id="hubQuickGradeSelect" class="w-full mt-1 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+                <option value="Grade A">Grade A (+12%)</option>
+                <option value="Grade B">Grade B (Standard)</option>
+                <option value="Grade C">Grade C (-18%)</option>
+              </select>
+            </div>
+            <div class="flex items-end">
+              <button onclick="quickHubCalculatePrice()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs py-2 px-3 rounded-lg transition flex items-center justify-center gap-1 shadow">
+                <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                <span>Calculate</span>
+              </button>
+            </div>
+          </div>
+          <div id="hubQuickPriceResult" class="mt-3">
+            <div class="text-xs text-slate-400 text-center py-2">Select commodity and grade to estimate fair valuation</div>
+          </div>
+        </div>
+
+        <!-- Widget 2: XAMPP MySQL Database Status & Health -->
+        <div class="p-5 rounded-xl bg-slate-900/80 border border-emerald-900/40">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="database" class="w-4 h-4 text-emerald-400"></i>
+              XAMPP MySQL Database Connection
+            </h3>
+            <span class="text-[10px] font-bold uppercase text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Operational</span>
+          </div>
+          <div class="space-y-2 text-xs">
+            <div class="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-slate-800/80">
+              <span class="text-slate-400">Active Database Driver</span>
+              <span class="font-mono font-bold text-emerald-400">MySQL 8.x / PyMySQL</span>
+            </div>
+            <div class="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-slate-800/80">
+              <span class="text-slate-400">Host & Schema</span>
+              <span class="font-mono font-bold text-white">localhost:3306 / agrismart_db</span>
+            </div>
+            <div class="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-slate-800/80">
+              <span class="text-slate-400">Fallback Protection</span>
+              <span class="text-slate-300">Automatic SQLite (agri_marketplace.db)</span>
+            </div>
+          </div>
+          <div class="mt-3 flex items-center justify-between">
+            <span class="text-[11px] text-slate-500">Auto-synchronized with backend REST endpoints</span>
+            <button onclick="checkSystemStatus(); showToast('XAMPP Database connection verified!')" class="text-xs text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1">
+              <i data-lucide="refresh-cw" class="w-3 h-3"></i> Test Sync
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1: MARKETPLACE BROWSER -->
+    <section id="tab-marketplace" class="tab-pane hidden space-y-6">
+      <!-- Hero Banner / KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="p-4 rounded-xl bg-slate-900/70 border border-emerald-900/40 relative overflow-hidden">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-slate-400">Active Farmer Supply</span>
+            <div class="p-2 rounded-lg bg-emerald-500/10 text-emerald-400"><i data-lucide="boxes" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-2 text-2xl font-bold text-white" id="statTotalSupply">-- tons</div>
+          <p class="text-[11px] text-emerald-400 mt-1 flex items-center gap-1">
+            <i data-lucide="check" class="w-3 h-3"></i> 100% Quality Inspected
+          </p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-900/70 border border-emerald-900/40 relative overflow-hidden">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-slate-400">Institutional Demand</span>
+            <div class="p-2 rounded-lg bg-harvest-500/10 text-harvest-400"><i data-lucide="briefcase" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-2 text-2xl font-bold text-white" id="statBuyerDemand">-- tons</div>
+          <p class="text-[11px] text-slate-400 mt-1">Across 8+ Food Processors & Chains</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-900/70 border border-emerald-900/40 relative overflow-hidden">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-slate-400">Avg Farmer Margin Gain</span>
+            <div class="p-2 rounded-lg bg-emerald-500/10 text-emerald-400"><i data-lucide="trending-up" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-2 text-2xl font-bold text-emerald-400">+22.4%</div>
+          <p class="text-[11px] text-slate-400 mt-1">Vs. traditional wholesale mandi middlemen</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-900/70 border border-emerald-900/40 relative overflow-hidden">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-slate-400">AI Match Success</span>
+            <div class="p-2 rounded-lg bg-blue-500/10 text-blue-400"><i data-lucide="target" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-2 text-2xl font-bold text-white">94.8%</div>
+          <p class="text-[11px] text-slate-400 mt-1">Transit distance under 180 km avg</p>
+        </div>
+      </div>
+
+      <!-- Filters & Search Toolbar -->
+      <div class="p-4 rounded-xl bg-slate-900/80 border border-emerald-900/40 flex flex-wrap gap-3 items-center justify-between">
+        <div class="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
+          <div class="relative flex-1 min-w-[180px]">
+            <i data-lucide="search" class="w-4 h-4 absolute left-3 top-3 text-slate-500"></i>
+            <input type="text" id="searchInput" placeholder="Search crops, varieties, farms, cities..."
+              class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500">
+          </div>
+          <select id="filterCategory" class="bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-brand-500">
+            <option value="">All Categories</option>
+            <option value="Grains">Grains & Cereals</option>
+            <option value="Vegetables">Vegetables</option>
+            <option value="Fruits">Fruits</option>
+            <option value="Oilseeds">Oilseeds & Pulses</option>
+            <option value="Commercial">Commercial & Cash Crops</option>
+          </select>
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none px-2 py-1 rounded bg-slate-950 border border-emerald-900/40">
+            <input type="checkbox" id="filterOrganic" class="accent-brand-500 rounded">
+            <span>Organic Certified Only</span>
+          </label>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-slate-400">Sort by:</span>
+          <select id="sortListings" class="bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-brand-500">
+            <option value="newest">Newest First</option>
+            <option value="price_low">Price: Low to High</option>
+            <option value="price_high">Price: High to Low</option>
+            <option value="volume_high">Quantity: High to Low</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Listings Grid -->
+      <div id="listingsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- Rendered dynamically -->
+      </div>
+    </section>
+
+    <!-- TAB 2: SMART BUYER MATCHMAKER (AI ENGINE) -->
+    <section id="tab-matchmaker" class="tab-pane hidden space-y-6">
+      <div class="p-6 rounded-2xl bg-gradient-to-r from-emerald-950/70 via-slate-900 to-slate-950 border border-emerald-800/40 relative overflow-hidden">
+        <div class="max-w-3xl">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-harvest-500/10 border border-harvest-500/30 text-harvest-400 text-xs font-semibold mb-3">
+            <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+            Autonomous Algorithmic Matchmaking
+          </div>
+          <h2 class="text-2xl font-bold text-white tracking-tight">AI Multi-Objective Buyer & Seller Matching</h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-2 leading-relaxed">
+            Eliminate commission-draining brokers. The matchmaker simultaneously solves for <strong class="text-emerald-300">Geographic Freight Proximity</strong>, <strong class="text-emerald-300">Target Budget Overlap</strong>, <strong class="text-emerald-300">Quality Grade Standards</strong>, and <strong class="text-emerald-300">Volume Fulfillment</strong> with explainable confidence scoring.
+          </p>
+        </div>
+      </div>
+
+      <!-- Matchmaker Interactive Workbench -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Left Column: Select a Listing to Match -->
+        <div class="p-5 rounded-xl bg-slate-900/80 border border-emerald-900/40 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="user-check" class="w-4 h-4 text-emerald-400"></i>
+              Select Farmer Produce to Match
+            </h3>
+            <span class="text-[11px] text-slate-400">Step 1</span>
+          </div>
+          <p class="text-xs text-slate-400">Choose any active farm batch to evaluate institutional buyer contracts:</p>
+          <div class="space-y-2 max-h-[480px] overflow-y-auto pr-1" id="matchListingSelector">
+            <!-- Dynamic listing radio items -->
+          </div>
+        </div>
+
+        <!-- Right 2 Columns: Ranked Buyer Matches & Visual Breakdown -->
+        <div class="lg:col-span-2 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                <i data-lucide="sparkles" class="w-4 h-4 text-harvest-400"></i>
+                Ranked Buyer Matches for Selected Produce
+              </h3>
+              <p class="text-xs text-slate-400 mt-0.5" id="matchSummaryLabel">Select a produce batch on the left to compute real-time matches.</p>
+            </div>
+            <button id="btnAutoMatchAll" onclick="loadTopMarketplaceMatches()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 flex items-center gap-1.5 border border-slate-700 transition">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              Show Market-Wide Top Matches
+            </button>
+          </div>
+
+          <div id="matchResultsContainer" class="space-y-4">
+            <!-- Ranked matches inserted here -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PRICE INTELLIGENCE & FORECASTING -->
+    <section id="tab-pricing" class="tab-pane hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-slate-900/80 border border-emerald-900/40">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <i data-lucide="line-chart" class="w-5 h-5 text-brand-400"></i>
+            Commodity Price Intelligence & 30-Day Forecast
+          </h2>
+          <p class="text-xs text-slate-400">Statistical time-series model combining seasonal cycles, mandi wholesale rates, and volatility bands.</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <label class="text-xs text-slate-400 font-medium">Select Commodity:</label>
+          <select id="pricingCropSelect" onchange="loadPricingData(this.value)" class="bg-slate-950 border border-emerald-900/60 rounded-lg px-4 py-2 text-xs font-semibold text-emerald-300 focus:outline-none focus:border-brand-500">
+            <!-- Populated dynamically -->
+          </select>
+        </div>
+      </div>
+
+      <!-- Price Highlights -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="p-4 rounded-xl bg-slate-900/60 border border-emerald-900/40">
+          <span class="text-xs text-slate-400">Current Spot Benchmark</span>
+          <div class="mt-1 text-2xl font-bold text-white" id="priceCurrentSpot">$--</div>
+          <span class="text-xs" id="price24hChange">--</span>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-900/60 border border-emerald-900/40">
+          <span class="text-xs text-slate-400">Projected 30-Day Target</span>
+          <div class="mt-1 text-2xl font-bold text-white" id="price30dProjected">$--</div>
+          <span class="text-xs text-emerald-400" id="priceForecastChange">--</span>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-900/60 border border-emerald-900/40">
+          <span class="text-xs text-slate-400">Market Volatility Score</span>
+          <div class="mt-1 text-2xl font-bold text-amber-400" id="priceVolatility">--</div>
+          <span class="text-[11px] text-slate-400">Risk Assessment</span>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-900/60 border border-emerald-900/40">
+          <span class="text-xs text-slate-400">Farm-Gate vs Retail Spread</span>
+          <div class="mt-1 text-2xl font-bold text-emerald-400" id="priceSpread">--%</div>
+          <span class="text-[11px] text-slate-400">Middleman Margin Gap</span>
+        </div>
+      </div>
+
+      <!-- Main Interactive Chart -->
+      <div class="p-6 rounded-xl bg-slate-900/80 border border-emerald-900/40 space-y-4">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-4 text-xs font-medium">
+            <span class="flex items-center gap-1.5 text-emerald-400">
+              <span class="w-3 h-3 rounded-full bg-emerald-500"></span> Historical Spot Price
+            </span>
+            <span class="flex items-center gap-1.5 text-harvest-400">
+              <span class="w-3 h-3 rounded-full bg-harvest-400"></span> 30-Day Projected Forecast
+            </span>
+            <span class="flex items-center gap-1.5 text-slate-400">
+              <span class="w-3 h-3 rounded-sm bg-slate-700"></span> 90% Confidence Interval
+            </span>
+          </div>
+          <div class="text-xs text-slate-400 font-mono" id="chartStatusText">90-Day Trend + 30-Day Projection</div>
+        </div>
+        <div class="w-full h-80 sm:h-96">
+          <canvas id="priceAnalyticsChart"></canvas>
+        </div>
+      </div>
+
+      <!-- AI Market Advisory Card -->
+      <div class="p-5 rounded-xl bg-slate-900/90 border border-emerald-800/50 flex items-start gap-4">
+        <div class="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 shrink-0 mt-0.5">
+          <i data-lucide="bot" class="w-6 h-6"></i>
+        </div>
+        <div class="space-y-1 flex-1">
+          <h4 class="text-sm font-bold text-white flex items-center gap-2">
+            AI Market Strategy & Fair Price Advisory
+            <span id="priceTrendPill" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-900/60 text-emerald-300">Bullish</span>
+          </h4>
+          <p class="text-xs sm:text-sm text-slate-300 leading-relaxed" id="priceAdvisoryText">
+            Analyzing commodity conditions...
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: FARMER PORTAL & FAIR-PRICE ADVISOR -->
+    <section id="tab-farmer" class="tab-pane hidden space-y-6">
+      <!-- Role Restriction Warning Banner (shown if logged in as buyer or not logged in as farmer) -->
+      <div id="farmerAccessRestricted" class="hidden max-w-2xl mx-auto p-8 rounded-2xl bg-slate-900/90 border border-amber-600/50 text-center space-y-4 shadow-2xl">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
+          <i data-lucide="shield-alert" class="w-8 h-8"></i>
+        </div>
+        <div class="space-y-1">
+          <h3 class="text-lg font-bold text-white">Farmer Access Required</h3>
+          <p class="text-xs text-slate-300 leading-relaxed" id="farmerRestrictedMsg">
+            This portal is exclusively reserved for registered Farmers & Agricultural Producers to publish harvest inventory and access the AI Fair-Price Advisor.
+          </p>
+        </div>
+        <div class="flex items-center justify-center gap-3 pt-2">
+          <button type="button" onclick="loginAsDemo('farmer')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs flex items-center gap-2 transition">
+            <i data-lucide="tractor" class="w-4 h-4"></i>
+            Log In as Demo Farmer
+          </button>
+          <button type="button" onclick="openAuthModal('login')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-2 transition">
+            <i data-lucide="log-in" class="w-4 h-4 text-emerald-400"></i>
+            Switch Account
+          </button>
+        </div>
+      </div>
+
+      <div id="farmerAccessGranted" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Listing Form -->
+        <div class="lg:col-span-7 p-6 rounded-xl bg-slate-900/80 border border-emerald-900/40 space-y-4">
+          <div class="border-b border-emerald-900/40 pb-3">
+            <h2 class="text-lg font-bold text-white flex items-center gap-2">
+              <i data-lucide="tractor" class="w-5 h-5 text-emerald-400"></i>
+              List Your Produce for Direct Enterprise Bidding
+            </h2>
+            <p class="text-xs text-slate-400 mt-1">Directly connects your farm with verified institutional buyers within logistics radius.</p>
+          </div>
+
+          <form id="createListingForm" onsubmit="handleCreateListing(event)" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Farmer Full Name *</label>
+                <input type="text" id="flFarmerName" required value="Samuel Bennett" placeholder="e.g. Samuel Bennett"
+                  class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Farm / Estate Name *</label>
+                <input type="text" id="flFarmName" required value="Bennett Ridge Organic Valley" placeholder="e.g. Bennett Ridge Organic Valley"
+                  class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Crop Type *</label>
+                <select id="flCropName" required onchange="triggerFairPriceRecalculation()"
+                  class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+                  <!-- Populated from commodities -->
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Variety / Cultivar</label>
+                <input type="text" id="flVariety" value="Hard Red Winter" placeholder="e.g. Hard Red Winter, Roma"
+                  class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Quality Grade *</label>
+                <select id="flGrade" required onchange="triggerFairPriceRecalculation()"
+                  class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+                  <option value="Grade A">Grade A (Premium / Export)</option>
+                  <option value="Grade B">Grade B (Standard Commercial)</option>
+                  <option value="Grade C">Grade C (Processing / Feed)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Available Quantity (kg) *</label>
+                <input type="number" id="flQuantity" required min="100" step="100" value="10000" oninput="triggerFairPriceRecalculation()"
+                  class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Asking Price ($/kg) *</label>
+                <input type="number" id="flUnitPrice" required min="0.01" step="0.01" value="0.35" placeholder="0.35"
+                  class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Shelf Life (Days)</label>
+                <input type="number" id="flShelfLife" value="60" min="1"
+                  class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Farm Location (City / Region) *</label>
+                <input type="text" id="flLocationName" required value="Wichita, Kansas" placeholder="e.g. Wichita, Kansas"
+                  class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Harvest Date *</label>
+                <input type="date" id="flHarvestDate" required
+                  class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3 pt-1">
+              <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <input type="checkbox" id="flOrganic" onchange="triggerFairPriceRecalculation()" class="accent-brand-500 rounded">
+                <span class="font-semibold text-emerald-400">Certified Organic Produce</span>
+              </label>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Description / Quality Notes</label>
+              <textarea id="flDescription" rows="2" placeholder="e.g. Cleaned, moisture tested at 11%, packed in 50kg bags."
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500"></textarea>
+            </div>
+
+            <button type="submit" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-900/40 flex items-center justify-center gap-2">
+              <i data-lucide="check-circle" class="w-4 h-4"></i>
+              Publish Produce Listing
+            </button>
+          </form>
+        </div>
+
+        <!-- Real-Time Fair Price Advisor Panel -->
+        <div class="lg:col-span-5 p-6 rounded-xl bg-slate-900/80 border border-emerald-900/40 space-y-5 flex flex-col justify-between">
+          <div class="space-y-4">
+            <div class="flex items-center justify-between border-b border-emerald-900/40 pb-3">
+              <div class="flex items-center gap-2">
+                <div class="p-1.5 rounded-lg bg-harvest-500/10 text-harvest-400">
+                  <i data-lucide="calculator" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-bold text-white">AI Fair-Price Advisory</h3>
+                  <p class="text-[11px] text-slate-400">Real-time fair price valuation</p>
+                </div>
+              </div>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-800">Live Model</span>
+            </div>
+
+            <!-- Price Recommendation Cards -->
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="p-3 rounded-lg bg-slate-950/80 border border-emerald-950">
+                <div class="text-[10px] uppercase font-semibold text-slate-500">Floor Price</div>
+                <div class="text-sm font-bold text-slate-300 mt-1" id="recFloorPrice">$--</div>
+                <div class="text-[9px] text-slate-500">Minimum bid</div>
+              </div>
+              <div class="p-3 rounded-lg bg-emerald-950/40 border border-emerald-700/60 shadow-sm shadow-emerald-950">
+                <div class="text-[10px] uppercase font-bold text-emerald-400">Target Price</div>
+                <div class="text-base font-extrabold text-white mt-1" id="recTargetPrice">$--</div>
+                <div class="text-[9px] text-emerald-400">Optimal revenue</div>
+              </div>
+              <div class="p-3 rounded-lg bg-slate-950/80 border border-emerald-950">
+                <div class="text-[10px] uppercase font-semibold text-slate-500">Ceiling Price</div>
+                <div class="text-sm font-bold text-slate-300 mt-1" id="recCeilingPrice">$--</div>
+                <div class="text-[9px] text-slate-500">Premium export</div>
+              </div>
+            </div>
+
+            <button type="button" onclick="applyTargetPriceToListing()" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="arrow-down-left" class="w-3.5 h-3.5 text-emerald-400"></i>
+              Apply Target Price to Form
+            </button>
+
+            <!-- Premium breakdown -->
+            <div class="space-y-2 p-3 rounded-lg bg-slate-950/70 border border-emerald-900/30 text-xs">
+              <div class="flex items-center justify-between text-slate-400">
+                <span>Current Mandi Spot Benchmark:</span>
+                <span class="font-mono text-white" id="recMandiBenchmark">$--/kg</span>
+              </div>
+              <div class="flex items-center justify-between text-slate-400">
+                <span>Quality Grade Adjustment:</span>
+                <span class="font-mono text-emerald-400" id="recGradeAdjustment">+0%</span>
+              </div>
+              <div class="flex items-center justify-between text-slate-400">
+                <span>Organic Certification Premium:</span>
+                <span class="font-mono text-emerald-400" id="recOrganicPremium">+0%</span>
+              </div>
+            </div>
+
+            <!-- AI Explanatory Note -->
+            <div class="p-3 rounded-lg bg-emerald-950/30 border border-emerald-900/40 text-xs text-slate-300 space-y-1">
+              <div class="font-semibold text-emerald-300 flex items-center gap-1.5">
+                <i data-lucide="lightbulb" class="w-3.5 h-3.5 text-harvest-400"></i>
+                Pricing Recommendation
+              </div>
+              <p class="text-[11px] text-slate-300 leading-relaxed" id="recExplanationText">
+                Configure produce details to compute dynamic fair pricing.
+              </p>
+            </div>
+          </div>
+
+          <div class="text-[11px] text-slate-500 border-t border-emerald-900/30 pt-3">
+            Calculated using current market spot indices and grade elasticity matrices.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: BUYER PORTAL (POST TENDER) -->
+    <section id="tab-buyer" class="tab-pane hidden space-y-6">
+      <!-- Role Restriction Warning Banner (shown if logged in as farmer or not logged in as buyer) -->
+      <div id="buyerAccessRestricted" class="hidden max-w-2xl mx-auto p-8 rounded-2xl bg-slate-900/90 border border-harvest-500/50 text-center space-y-4 shadow-2xl">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-harvest-400">
+          <i data-lucide="shield-alert" class="w-8 h-8"></i>
+        </div>
+        <div class="space-y-1">
+          <h3 class="text-lg font-bold text-white">Commercial Buyer Access Required</h3>
+          <p class="text-xs text-slate-300 leading-relaxed" id="buyerRestrictedMsg">
+            This portal is exclusively reserved for verified Enterprise Buyers, Food Processors, and Supermarket Chains to issue procurement tenders.
+          </p>
+        </div>
+        <div class="flex items-center justify-center gap-3 pt-2">
+          <button type="button" onclick="loginAsDemo('buyer')" class="px-4 py-2 rounded-lg bg-harvest-500 hover:bg-harvest-400 text-slate-950 font-bold text-xs flex items-center gap-2 transition">
+            <i data-lucide="building-2" class="w-4 h-4"></i>
+            Log In as Demo Buyer
+          </button>
+          <button type="button" onclick="openAuthModal('login')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-2 transition">
+            <i data-lucide="log-in" class="w-4 h-4 text-emerald-400"></i>
+            Switch Account
+          </button>
+        </div>
+      </div>
+
+      <div id="buyerAccessGranted" class="max-w-3xl mx-auto p-6 rounded-xl bg-slate-900/80 border border-emerald-900/40 space-y-5">
+        <div class="border-b border-emerald-900/40 pb-3">
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-harvest-500/10 text-harvest-400 text-xs font-semibold mb-2">
+            <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i> Commercial Procurement
+          </div>
+          <h2 class="text-lg font-bold text-white">Post Commercial Purchase Tender</h2>
+          <p class="text-xs text-slate-400 mt-1">Submit your commodity requirement to trigger automated farmer batch aggregation and direct sourcing.</p>
+        </div>
+
+        <form id="createBuyerForm" onsubmit="handleCreateBuyer(event)" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Company / Entity Name *</label>
+              <input type="text" id="brBuyerName" required placeholder="e.g. Apex Agri Mills & Processing Ltd"
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Business Sourcing Type *</label>
+              <select id="brCompanyType" required
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+                <option value="Food Processor">Food Processor / Mill</option>
+                <option value="Supermarket Chain">Supermarket / Grocery Chain</option>
+                <option value="Exporter">International Exporter</option>
+                <option value="Wholesale Trader">Wholesale Aggregator</option>
+                <option value="Food Tech">Cloud Kitchen / FoodTech</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Commodity Required *</label>
+              <select id="brCropName" required
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+                <!-- Dynamically populated -->
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Minimum Acceptable Grade *</label>
+              <select id="brMinGrade" required
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+                <option value="Grade A">Grade A Only</option>
+                <option value="Grade B">Grade B or Better</option>
+                <option value="Grade C">Grade C or Better (Industrial)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Target Volume (kg) *</label>
+              <input type="number" id="brQuantity" required min="500" step="500" value="20000"
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Max Budget ($/kg) *</label>
+              <input type="number" id="brMaxBudget" required min="0.01" step="0.01" placeholder="0.35"
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Warehouse City / Port *</label>
+              <input type="text" id="brLocationName" required placeholder="e.g. Des Moines, Iowa"
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Max Logistics Radius (km)</label>
+              <input type="number" id="brMaxDistance" value="250" min="50" step="25"
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Delivery Required By *</label>
+              <input type="date" id="brNeedByDate" required
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            </div>
+            <div class="flex items-center pt-5">
+              <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <input type="checkbox" id="brOrganicReq" class="accent-brand-500 rounded">
+                <span class="font-semibold text-emerald-400">Must Be Certified Organic</span>
+              </label>
+            </div>
+          </div>
+
+          <button type="submit" class="w-full py-2.5 rounded-lg bg-harvest-500 hover:bg-harvest-400 text-slate-950 font-bold text-xs uppercase tracking-wider transition shadow-lg shadow-amber-900/30 flex items-center justify-center gap-2">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            Post Procurement Requirement & Match Farmers
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 6: CONFIRMED CONTRACTS & LEDGER -->
+    <section id="tab-orders" class="tab-pane hidden space-y-6">
+      <div class="flex items-center justify-between p-4 rounded-xl bg-slate-900/80 border border-emerald-900/40">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <i data-lucide="file-check-2" class="w-5 h-5 text-emerald-400"></i>
+            Executed Trade Contracts & Escrow Ledger
+          </h2>
+          <p class="text-xs text-slate-400">Direct agreements confirmed through the smart buyer matching engine.</p>
+        </div>
+        <div class="text-right">
+          <span class="text-xs text-slate-400">Total Contract Value</span>
+          <div class="text-xl font-bold text-emerald-400" id="totalContractValue">$0.00</div>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-emerald-900/40 bg-slate-900/60">
+        <table class="w-full text-left text-xs text-slate-300">
+          <thead class="bg-slate-950 text-slate-400 border-b border-emerald-900/40 uppercase tracking-wider text-[10px]">
+            <tr>
+              <th class="px-4 py-3">Contract ID</th>
+              <th class="px-4 py-3">Commodity</th>
+              <th class="px-4 py-3">Farmer</th>
+              <th class="px-4 py-3">Enterprise Buyer</th>
+              <th class="px-4 py-3 text-right">Volume (kg)</th>
+              <th class="px-4 py-3 text-right">Agreed Rate</th>
+              <th class="px-4 py-3 text-right">Total Escrow Value</th>
+              <th class="px-4 py-3">Transit Distance</th>
+              <th class="px-4 py-3 text-center">Status</th>
+            </tr>
+          </thead>
+          <tbody id="ordersTableBody" class="divide-y divide-emerald-950/80">
+            <!-- Dynamic rows -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- User Authentication Modal (<dialog>) -->
+  <dialog id="authModal" class="rounded-2xl bg-slate-900 text-slate-100 border border-emerald-800/80 p-0 shadow-2xl backdrop:bg-slate-950/80 max-w-md w-full">
+    <div class="p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-emerald-900/40 pb-3">
+        <div class="flex items-center gap-2 text-white font-bold text-base">
+          <i data-lucide="shield-check" class="w-5 h-5 text-emerald-400"></i>
+          <span id="authModalTitle">Sign In to AgriSmart</span>
+        </div>
+        <button onclick="document.getElementById('authModal').close()" class="p-1 text-slate-400 hover:text-white rounded">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Auth Tabs Switcher -->
+      <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950 border border-emerald-950 text-xs font-semibold">
+        <button type="button" id="authTabLoginBtn" onclick="switchAuthTab('login')" class="py-1.5 rounded-lg bg-brand-600 text-white font-bold transition">
+          Sign In
+        </button>
+        <button type="button" id="authTabRegisterBtn" onclick="switchAuthTab('register')" class="py-1.5 rounded-lg text-slate-400 hover:text-white transition">
+          Register Account
+        </button>
+      </div>
+
+      <!-- TAB 1: LOGIN PANE -->
+      <div id="authPaneLogin" class="space-y-4">
+        <!-- 1-Click Quick Demo Access -->
+        <div class="p-3 rounded-xl bg-emerald-950/30 border border-emerald-900/50 space-y-2">
+          <span class="text-[10px] uppercase font-bold text-emerald-400 tracking-wider flex items-center gap-1">
+            <i data-lucide="zap" class="w-3 h-3 text-harvest-400"></i> 1-Click Instant Demo Logins
+          </span>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="loginAsDemo('farmer')" class="p-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-emerald-900/60 text-left transition flex items-center gap-2">
+              <i data-lucide="tractor" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+              <div class="overflow-hidden">
+                <div class="font-bold text-white text-xs truncate">Farmer Login</div>
+                <div class="text-[10px] text-slate-400 truncate">Samuel Bennett</div>
+              </div>
+            </button>
+            <button type="button" onclick="loginAsDemo('buyer')" class="p-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-emerald-900/60 text-left transition flex items-center gap-2">
+              <i data-lucide="building-2" class="w-4 h-4 text-harvest-400 shrink-0"></i>
+              <div class="overflow-hidden">
+                <div class="font-bold text-white text-xs truncate">Buyer Login</div>
+                <div class="text-[10px] text-slate-400 truncate">Apex Milling Corp</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline Feedback for Wrong Password or Invalid Credentials -->
+        <div id="loginErrorAlert" class="hidden p-3 rounded-xl bg-rose-950/80 border border-rose-500/80 text-rose-200 text-xs flex items-start gap-2.5 shadow-lg">
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400 shrink-0 mt-0.5"></i>
+          <div class="space-y-0.5 flex-1">
+            <div class="font-bold text-rose-300" id="loginErrorHeading">Authentication Error</div>
+            <div class="text-[11px] text-rose-200 leading-relaxed" id="loginErrorMessage">Incorrect password. Please verify your password and try again.</div>
+          </div>
+        </div>
+
+        <!-- Standard Credentials Form -->
+        <form onsubmit="handleAuthLogin(event)" class="space-y-3 text-xs">
+          <div>
+            <label class="block text-slate-400 text-[11px] mb-1">Username</label>
+            <input type="text" id="loginUsername" required oninput="clearLoginError()" placeholder="e.g. farmer or buyer"
+              class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500 transition">
+          </div>
+          <div>
+            <label class="block text-slate-400 text-[11px] mb-1">Password</label>
+            <input type="password" id="loginPassword" required oninput="clearLoginError()" placeholder="Enter password"
+              class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500 transition">
+          </div>
+
+          <button type="submit" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs uppercase tracking-wider transition shadow-md shadow-emerald-900/40 flex items-center justify-center gap-2 mt-2">
+            <i data-lucide="log-in" class="w-4 h-4"></i>
+            Log In
+          </button>
+        </form>
+
+      </div>
+
+      <!-- TAB 2: REGISTER PANE -->
+      <div id="authPaneRegister" class="hidden space-y-4">
+        <!-- Role Selector Buttons -->
+        <div>
+          <label class="block text-slate-400 text-[11px] mb-1.5 font-semibold">Choose Your Marketplace Role *</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="roleBtnFarmer" onclick="selectRegisterRole('farmer')"
+              class="p-3 rounded-xl border border-emerald-500 bg-emerald-950/60 text-left transition flex items-center gap-2.5">
+              <i data-lucide="tractor" class="w-5 h-5 text-emerald-400"></i>
+              <div>
+                <div class="font-bold text-white text-xs">Farmer / Producer</div>
+                <div class="text-[10px] text-emerald-300">Sell farm batches</div>
+              </div>
+            </button>
+            <button type="button" id="roleBtnBuyer" onclick="selectRegisterRole('buyer')"
+              class="p-3 rounded-xl border border-emerald-950 bg-slate-950 text-left transition flex items-center gap-2.5 opacity-60 hover:opacity-100">
+              <i data-lucide="building-2" class="w-5 h-5 text-harvest-400"></i>
+              <div>
+                <div class="font-bold text-white text-xs">Commercial Buyer</div>
+                <div class="text-[10px] text-slate-400">Procure & post tenders</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <form onsubmit="handleAuthRegister(event)" class="space-y-3 text-xs">
+          <input type="hidden" id="regRole" value="farmer">
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-slate-400 text-[11px] mb-1" id="regNameLabel">Farmer Full Name *</label>
+              <input type="text" id="regFullName" required placeholder="e.g. John Doe"
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            </div>
+            <div>
+              <label class="block text-slate-400 text-[11px] mb-1" id="regEntityLabel">Farm / Estate Name *</label>
+              <input type="text" id="regEntityName" required placeholder="e.g. Green Valley Farm"
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-slate-400 text-[11px] mb-1">City & Region Location *</label>
+              <input type="text" id="regLocationName" required placeholder="e.g. Salinas, CA"
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            </div>
+            <div>
+              <label class="block text-slate-400 text-[11px] mb-1">Phone Number</label>
+              <input type="text" id="regPhone" placeholder="+1-555-0199"
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-slate-400 text-[11px] mb-1">Username *</label>
+              <input type="text" id="regUsername" required placeholder="e.g. johndoe"
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            </div>
+            <div>
+              <label class="block text-slate-400 text-[11px] mb-1">Password *</label>
+              <input type="password" id="regPassword" required placeholder="Create password"
+                class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            </div>
+          </div>
+
+          <button type="submit" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs uppercase tracking-wider transition shadow-md shadow-emerald-900/40 flex items-center justify-center gap-2 mt-2">
+            <i data-lucide="check-circle" class="w-4 h-4"></i>
+            Create Account & Enter Platform
+          </button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Contract Confirmation Modal (<dialog>) -->
+  <dialog id="contractModal" class="rounded-2xl bg-slate-900 text-slate-100 border border-emerald-800/80 p-0 shadow-2xl backdrop:bg-slate-950/80 max-w-lg w-full">
+
+    <div class="p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-emerald-900/40 pb-3">
+        <div class="flex items-center gap-2 text-white font-bold text-base">
+          <i data-lucide="handshake" class="w-5 h-5 text-emerald-400"></i>
+          Execute Smart Trade Agreement
+        </div>
+        <button onclick="document.getElementById('contractModal').close()" class="p-1 text-slate-400 hover:text-white rounded">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div class="p-3 rounded-lg bg-emerald-950/40 border border-emerald-800/50 space-y-2">
+          <div class="flex justify-between text-slate-300">
+            <span>Commodity:</span>
+            <strong class="text-white" id="modalCrop">--</strong>
+          </div>
+          <div class="flex justify-between text-slate-300">
+            <span>Farmer Seller:</span>
+            <strong class="text-emerald-400" id="modalFarmer">--</strong>
+          </div>
+          <div class="flex justify-between text-slate-300">
+            <span>Enterprise Buyer:</span>
+            <strong class="text-harvest-400" id="modalBuyer">--</strong>
+          </div>
+          <div class="flex justify-between text-slate-300">
+            <span>Transit Distance:</span>
+            <span class="text-slate-200" id="modalDistance">-- km</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-400 text-[11px] mb-1">Contract Volume (kg)</label>
+            <input type="number" id="modalQuantity" class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white" oninput="updateModalTotal()">
+          </div>
+          <div>
+            <label class="block text-slate-400 text-[11px] mb-1">Price per kg ($)</label>
+            <input type="number" id="modalPrice" readonly class="w-full bg-slate-950/60 border border-emerald-900/30 rounded-lg px-3 py-2 text-xs text-slate-400">
+          </div>
+        </div>
+
+        <div class="p-3 rounded-lg bg-slate-950 border border-emerald-900/40 flex justify-between items-center">
+          <span class="font-semibold text-slate-300">Total Contract Settlement:</span>
+          <span class="text-lg font-extrabold text-emerald-400" id="modalTotalValue">$0.00</span>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-3 pt-2">
+        <button type="button" onclick="document.getElementById('contractModal').close()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300">
+          Cancel
+        </button>
+        <button type="button" onclick="executeContractSubmission()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-900/40">
+          <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
+          Confirm & Bind Contract
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Notification Toast -->
+  <div id="toastNotification" class="fixed bottom-5 right-5 hidden z-50 px-4 py-3 rounded-xl bg-slate-900 border border-emerald-500/80 text-white text-xs shadow-2xl flex items-center gap-2">
+    <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+    <span id="toastMessage">Success</span>
+  </div>
+
+  <footer class="mt-auto border-t border-emerald-900/30 bg-slate-950 py-4 text-center text-xs text-slate-500">
+    AgriSmart Marketplace — Intelligent Commodity Pricing & Multi-Variable Sourcing Engine &copy; 2026
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

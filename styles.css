@@ -1,0 +1,97 @@
+/* Custom styles and enhancements for AgriSmart */
+
+@layer utilities {
+  /* Custom sleek scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #09100d;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #064e3b;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #059669;
+  }
+}
+
+/* Base dialog styling with modern backdrop */
+dialog::backdrop {
+  background-color: rgba(3, 7, 18, 0.75);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* Card hover glow */
+.produce-card {
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.produce-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(16, 185, 129, 0.4);
+  box-shadow: 0 10px 25px -5px rgba(6, 78, 59, 0.25);
+}
+
+/* Match score circular progress meter */
+.score-circle {
+  position: relative;
+  width: 58px;
+  height: 58px;
+}
+.score-circle svg {
+  transform: rotate(-90deg);
+}
+.score-circle-bg {
+  stroke: #1e293b;
+}
+.score-circle-fill {
+  transition: stroke-dashoffset 0.6s ease;
+}
+
+/* Pulse highlight for live ticker items */
+.ticker-pulse {
+  animation: subtle-pulse 3s infinite ease-in-out;
+}
+
+@keyframes subtle-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.75; }
+}
+
+/* Modern tabs */
+.nav-tab.active {
+  background-color: #059669 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.3);
+}
+
+/* Smooth fade in */
+.tab-pane {
+  animation: fadeIn 0.25s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Shake animation for incorrect password and form validation errors */
+@keyframes inputShake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+
+.shake-animation {
+  animation: inputShake 0.35s ease-in-out;
+}
+
