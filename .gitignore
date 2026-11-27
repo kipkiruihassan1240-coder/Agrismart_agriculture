@@ -1,0 +1,24 @@
+# Python & Virtual Environment
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local Secrets & Runtime Databases
+.auth_secret
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs & OS Artifacts
+logs/
+*.log
+*.bak
+Thumbs.db
+.DS_Store
+
+# Optional Windows Service Binaries
+WinSW.exe
+nssm/

@@ -1,0 +1,931 @@
+"""
+AgriSmart — Database Layer
+==========================
+Connects to XAMPP MySQL (agrismart_db) first.
+If MySQL is unavailable, automatically falls back to local SQLite.
+All functions work identically regardless of which database is used.
+"""
+
+import os
+import re
+import queue
+import hashlib
+import sqlite3
+from datetime import datetime
+
+try:
+    import pymysql
+    import pymysql.cursors
+    PYMYSQL_OK = True
+except ImportError:
+    PYMYSQL_OK = False
+
+# ── Paths & config ────────────────────────────────────────────────────────
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH  = os.path.join(BASE_DIR, "agri_marketplace.db")
+
+MYSQL_CONFIG = {
+    "host":     "127.0.0.1",
+    "port":     3306,
+    "user":     "root",
+    "password": "",
+    "database": "agrismart_db",
+    "charset":  "utf8mb4",
+}
+
+_active_driver = None   # cached after first connect
+_mysql_pool = queue.Queue(maxsize=12)
+
+class _PooledMySQLConnection:
+    """Thin wrapper whose close() returns the warm MySQL socket to the pool."""
+    def __init__(self, raw_conn):
+        self._raw = raw_conn
+    def cursor(self, *args, **kwargs):
+        return self._raw.cursor(*args, **kwargs)
+    def commit(self):
+        return self._raw.commit()
+    def rollback(self):
+        return self._raw.rollback()
+    def close(self):
+        if self._raw is None:
+            return
+        raw = self._raw
+        self._raw = None
+        try:
+            _mysql_pool.put_nowait(raw)
+        except queue.Full:
+            try:
+                raw.close()
+            except Exception:
+                pass
+    def __getattr__(self, name):
+        return getattr(self._raw, name)
+
+# ==========================================================================
+#  CONNECTION & HELPERS
+# ==========================================================================
+
+def hash_password(password: str) -> str:
+    return hashlib.sha256(f"agrismart_2026_{password}".encode()).hexdigest()
+
+def verify_password(plain: str, hashed: str) -> bool:
+    return hash_password(plain) == hashed
+
+def normalize_phone(raw: str, country_code: str = "254") -> str:
+    """Normalize any phone number to E.164 format (+254XXXXXXXXX for Kenya)."""
+    digits = re.sub(r"\D", "", raw or "")
+    if not digits:
+        return ""
+    # 07XXXXXXXX  → +2547XXXXXXXX
+    if digits.startswith("0") and len(digits) == 10:
+        return f"+{country_code}{digits[1:]}"
+    # Already has country code without +
+    if digits.startswith(country_code) and len(digits) >= 11:
+        return f"+{digits}"
+    # International format already with +
+    if len(digits) >= 10:
+        return f"+{digits}"
+    return digits
+
+def get_connection():
+    global _active_driver
+
+    if PYMYSQL_OK:
+        # Try reusing a warm pooled MySQL connection first
+        while True:
+            try:
+                raw = _mysql_pool.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                raw.ping(reconnect=True)
+                _active_driver = "mysql"
+                return _PooledMySQLConnection(raw), "mysql"
+            except Exception:
+                try:
+                    raw.close()
+                except Exception:
+                    pass
+
+        try:
+            conn = pymysql.connect(
+                host=MYSQL_CONFIG["host"],
+                port=MYSQL_CONFIG["port"],
+                user=MYSQL_CONFIG["user"],
+                password=MYSQL_CONFIG["password"],
+                database=MYSQL_CONFIG["database"],
+                charset=MYSQL_CONFIG["charset"],
+                cursorclass=pymysql.cursors.DictCursor,
+                autocommit=True,
+                connect_timeout=3,
+            )
+            _active_driver = "mysql"
+            return _PooledMySQLConnection(conn), "mysql"
+        except Exception:
+            pass
+
+    # SQLite fallback
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    _active_driver = "sqlite"
+    return conn, "sqlite"
+
+def get_active_driver():
+    global _active_driver
+    if _active_driver is None:
+        conn, _ = get_connection()
+        conn.close()
+    return _active_driver or "sqlite"
+
+def ph(driver):
+    """Return the correct placeholder for the given driver."""
+    return "%s" if driver == "mysql" else "?"
+
+# ==========================================================================
+#  SCHEMA CREATION
+# ==========================================================================
+
+def init_db():
+    """Create all tables in MySQL (or SQLite fallback)."""
+    global _active_driver
+
+    # Ensure MySQL database exists
+    if PYMYSQL_OK:
+        try:
+            tmp = pymysql.connect(
+                host=MYSQL_CONFIG["host"],
+                port=MYSQL_CONFIG["port"],
+                user=MYSQL_CONFIG["user"],
+                password=MYSQL_CONFIG["password"],
+                connect_timeout=3,
+            )
+            tmp.cursor().execute(
+                "CREATE DATABASE IF NOT EXISTS agrismart_db "
+                "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+            )
+            tmp.close()
+            _active_driver = "mysql"
+        except Exception:
+            _active_driver = "sqlite"
+
+    conn, driver = get_connection()
+    cur = conn.cursor()
+
+    if driver == "mysql":
+        AI = "INT AUTO_INCREMENT PRIMARY KEY"
+        TEXT = "TEXT"
+        BOOL = "TINYINT(1)"
+        FLOAT = "DOUBLE"
+        ENGINE = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
+    else:
+        AI = "INTEGER PRIMARY KEY AUTOINCREMENT"
+        TEXT = "TEXT"
+        BOOL = "INTEGER"
+        FLOAT = "REAL"
+        ENGINE = ";"
+
+    cur.execute(f"""
+    CREATE TABLE IF NOT EXISTS users (
+        id              {AI},
+        username        VARCHAR(100) UNIQUE NOT NULL,
+        password_hash   VARCHAR(255) NOT NULL,
+        full_name       VARCHAR(255) NOT NULL,
+        role            VARCHAR(50)  NOT NULL DEFAULT 'farmer',
+        entity_name     VARCHAR(255) NOT NULL DEFAULT '',
+        location_name   VARCHAR(255) NOT NULL DEFAULT '',
+        phone           VARCHAR(50)  DEFAULT '',
+        email           VARCHAR(100) DEFAULT '',
+        created_at      VARCHAR(50)  NOT NULL
+    ){ENGINE}""")
+
+    cur.execute(f"""
+    CREATE TABLE IF NOT EXISTS listings (
+        id              {AI},
+        farmer_name     VARCHAR(255) NOT NULL,
+        farm_name       VARCHAR(255) NOT NULL DEFAULT '',
+        crop_name       VARCHAR(100) NOT NULL,
+        category        VARCHAR(100) NOT NULL DEFAULT 'Grains',
+        variety         VARCHAR(100) NOT NULL DEFAULT 'Standard',
+        grade           VARCHAR(50)  NOT NULL DEFAULT 'Grade A',
+        quantity_kg     {FLOAT}      NOT NULL DEFAULT 0,
+        unit_price      {FLOAT}      NOT NULL DEFAULT 0,
+        harvest_date    VARCHAR(50)  NOT NULL DEFAULT '',
+        shelf_life_days INTEGER      NOT NULL DEFAULT 30,
+        is_organic      {BOOL}       NOT NULL DEFAULT 0,
+        location_name   VARCHAR(255) NOT NULL DEFAULT '',
+        latitude        {FLOAT}      NOT NULL DEFAULT 0,
+        longitude       {FLOAT}      NOT NULL DEFAULT 0,
+        description     {TEXT}       DEFAULT '',
+        status          VARCHAR(50)  NOT NULL DEFAULT 'available',
+        created_at      VARCHAR(50)  NOT NULL,
+        user_id         INTEGER      DEFAULT NULL,
+        photo_url       VARCHAR(500) DEFAULT '',
+        phone           VARCHAR(50)  DEFAULT ''
+    ){ENGINE}""")
+
+    cur.execute(f"""
+    CREATE TABLE IF NOT EXISTS buyers (
+        id                  {AI},
+        buyer_name          VARCHAR(255) NOT NULL,
+        company_type        VARCHAR(100) NOT NULL DEFAULT 'Food Processor',
+        crop_name           VARCHAR(100) NOT NULL,
+        min_grade           VARCHAR(50)  NOT NULL DEFAULT 'Grade B',
+        target_quantity_kg  {FLOAT}      NOT NULL DEFAULT 10000,
+        max_budget_per_kg   {FLOAT}      NOT NULL DEFAULT 0.40,
+        location_name       VARCHAR(255) NOT NULL DEFAULT '',
+        latitude            {FLOAT}      NOT NULL DEFAULT 0,
+        longitude           {FLOAT}      NOT NULL DEFAULT 0,
+        max_distance_km     {FLOAT}      NOT NULL DEFAULT 500,
+        need_by_date        VARCHAR(50)  NOT NULL DEFAULT '',
+        is_organic_required {BOOL}       NOT NULL DEFAULT 0,
+        status              VARCHAR(50)  NOT NULL DEFAULT 'open',
+        created_at          VARCHAR(50)  NOT NULL,
+        user_id             INTEGER      DEFAULT NULL,
+        photo_url           VARCHAR(500) DEFAULT '',
+        phone               VARCHAR(50)  DEFAULT ''
+    ){ENGINE}""")
+
+    cur.execute(f"""
+    CREATE TABLE IF NOT EXISTS orders (
+        id                  {AI},
+        listing_id          INTEGER  NOT NULL,
+        buyer_id            INTEGER  NOT NULL,
+        farmer_name         VARCHAR(255) NOT NULL DEFAULT '',
+        buyer_name          VARCHAR(255) NOT NULL DEFAULT '',
+        crop_name           VARCHAR(100) NOT NULL DEFAULT '',
+        agreed_quantity_kg  {FLOAT}  NOT NULL DEFAULT 0,
+        agreed_price_per_kg {FLOAT}  NOT NULL DEFAULT 0,
+        total_value         {FLOAT}  NOT NULL DEFAULT 0,
+        distance_km         {FLOAT}  NOT NULL DEFAULT 0,
+        status              VARCHAR(50) NOT NULL DEFAULT 'contract_confirmed',
+        created_at          VARCHAR(50) NOT NULL,
+        user_id             INTEGER  DEFAULT NULL
+    ){ENGINE}""")
+
+
+    # ── Messages / Chat ─────────────────────────────────────────────────────
+    cur.execute(f"""
+    CREATE TABLE IF NOT EXISTS messages (
+        id              {AI},
+        sender_id       INTEGER  NOT NULL,
+        receiver_id     INTEGER  NOT NULL,
+        listing_id      INTEGER  DEFAULT NULL,
+        sender_name     VARCHAR(255) NOT NULL DEFAULT '',
+        receiver_name   VARCHAR(255) NOT NULL DEFAULT '',
+        body            {TEXT}   NOT NULL,
+        is_read         {BOOL}  NOT NULL DEFAULT 0,
+        created_at      VARCHAR(50) NOT NULL
+    ){ENGINE}""")
+
+    # ── Reviews / Ratings ────────────────────────────────────────────────────
+    cur.execute(f"""
+    CREATE TABLE IF NOT EXISTS reviews (
+        id              {AI},
+        reviewer_id     INTEGER  NOT NULL,
+        reviewee_id     INTEGER  NOT NULL,
+        order_id        INTEGER  DEFAULT NULL,
+        rating          INTEGER  NOT NULL DEFAULT 5,
+        comment         {TEXT}   DEFAULT '',
+        reviewer_name   VARCHAR(255) NOT NULL DEFAULT '',
+        reviewee_name   VARCHAR(255) NOT NULL DEFAULT '',
+        created_at      VARCHAR(50) NOT NULL
+    ){ENGINE}""")
+
+    # ── Notifications ────────────────────────────────────────────────────────
+    cur.execute(f"""
+    CREATE TABLE IF NOT EXISTS notifications (
+        id              {AI},
+        user_id         INTEGER  NOT NULL,
+        kind            VARCHAR(50) NOT NULL DEFAULT 'info',
+        title           VARCHAR(255) NOT NULL DEFAULT '',
+        body            {TEXT}   DEFAULT '',
+        link_tab        VARCHAR(50) DEFAULT '',
+        is_read         {BOOL}  NOT NULL DEFAULT 0,
+        created_at      VARCHAR(50) NOT NULL
+    ){ENGINE}""")
+
+    # ── Registered Commodities / Products ────────────────────────────────────
+    cur.execute(f"""
+    CREATE TABLE IF NOT EXISTS commodities (
+        id              {AI},
+        crop_name       VARCHAR(120) UNIQUE NOT NULL,
+        category        VARCHAR(100) NOT NULL DEFAULT 'Grains',
+        unit            VARCHAR(20)  NOT NULL DEFAULT 'kg',
+        base_price      {FLOAT}      NOT NULL DEFAULT 0.50,
+        created_by      INTEGER      DEFAULT NULL,
+        created_at      VARCHAR(50)  NOT NULL
+    ){ENGINE}""")
+
+    # ── Migrations: add new columns to existing tables ───────────────────────
+    new_cols = [
+        ("listings", "photo_url", "VARCHAR(500) DEFAULT ''"),
+        ("listings", "phone",     "VARCHAR(50)  DEFAULT ''"),
+        ("buyers",   "photo_url", "VARCHAR(500) DEFAULT ''"),
+        ("buyers",   "phone",     "VARCHAR(50)  DEFAULT ''"),
+    ]
+    for tbl, col, coldef in new_cols:
+        try:
+            cur.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {coldef}")
+        except Exception:
+            pass  # column already exists
+
+    if driver == "sqlite":
+        conn.commit()
+    conn.close()
+    print(f"[DB] Tables ready on {driver.upper()}.")
+
+# ==========================================================================
+#  USERS
+# ==========================================================================
+
+def create_user(username, password, full_name, role="farmer",
+                entity_name="", location_name="", phone="", email=""):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    p = ph(driver)
+    cur.execute(f"""
+        INSERT INTO users (username, password_hash, full_name, role,
+                           entity_name, location_name, phone, email, created_at)
+        VALUES ({p},{p},{p},{p},{p},{p},{p},{p},{p})
+    """, (username, hash_password(password), full_name, role,
+          entity_name, location_name, phone, email, now))
+    if driver == "sqlite":
+        conn.commit()
+    uid = cur.lastrowid
+    conn.close()
+    return get_user_by_id(uid)
+
+def get_user_by_id(user_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute(f"SELECT * FROM users WHERE id = {ph(driver)}", (user_id,))
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+def get_user_by_username(username):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute(f"SELECT * FROM users WHERE username = {ph(driver)}", (username,))
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+# ==========================================================================
+#  LISTINGS
+# ==========================================================================
+
+def get_all_listings(crop=None, category=None, grade=None, organic=None, search=None):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    q  = "SELECT * FROM listings WHERE status = 'available'"
+    params = []
+    p = ph(driver)
+    if crop:
+        q += f" AND LOWER(crop_name) LIKE LOWER({p})"
+        params.append(f"%{crop.strip()}%")
+    if category:
+        q += f" AND LOWER(category) = LOWER({p})"
+        params.append(category.strip())
+    if grade:
+        q += f" AND grade = {p}"
+        params.append(grade.strip())
+    if organic is not None:
+        q += f" AND is_organic = {p}"
+        params.append(1 if str(organic).lower() in ("1","true","yes") else 0)
+    if search:
+        term = f"%{search.strip()}%"
+        q += (f" AND (LOWER(crop_name) LIKE LOWER({p})"
+              f" OR LOWER(farmer_name) LIKE LOWER({p})"
+              f" OR LOWER(farm_name) LIKE LOWER({p})"
+              f" OR LOWER(location_name) LIKE LOWER({p})"
+              f" OR LOWER(description) LIKE LOWER({p})"
+              f" OR LOWER(variety) LIKE LOWER({p}))")
+        params.extend([term, term, term, term, term, term])
+    q += " ORDER BY id DESC"
+    cur.execute(q, params)
+    rows = cur.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def get_listing_by_id(listing_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute(f"SELECT * FROM listings WHERE id = {ph(driver)}", (listing_id,))
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+def get_listings_by_user(user_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute(f"SELECT * FROM listings WHERE user_id = {ph(driver)} ORDER BY id DESC",
+                (user_id,))
+    rows = cur.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def create_listing(data):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    p = ph(driver)
+    cur.execute(f"""
+        INSERT INTO listings (
+            farmer_name, farm_name, crop_name, category, variety, grade,
+            quantity_kg, unit_price, harvest_date, shelf_life_days,
+            is_organic, location_name, latitude, longitude,
+            description, status, created_at, user_id, photo_url, phone
+        ) VALUES ({p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p})
+    """, (
+        data.get("farmer_name",   "Producer"),
+        data.get("farm_name",     "Farm"),
+        data.get("crop_name",     "Wheat"),
+        data.get("category",      "Grains"),
+        data.get("variety",       "Standard"),
+        data.get("grade",         "Grade A"),
+        float(data.get("quantity_kg",   5000)),
+        float(data.get("unit_price",    0.35)),
+        data.get("harvest_date",  now[:10]),
+        int(data.get("shelf_life_days", 30)),
+        1 if data.get("is_organic") else 0,
+        data.get("location_name", ""),
+        float(data.get("latitude",  0.0)),
+        float(data.get("longitude", 0.0)),
+        data.get("description",   ""),
+        "available",
+        now,
+        data.get("user_id"),
+        data.get("photo_url",     ""),
+        normalize_phone(data.get("phone", "")),
+    ))
+    if driver == "sqlite":
+        conn.commit()
+    lid = cur.lastrowid
+    conn.close()
+    return get_listing_by_id(lid)
+
+def update_listing(listing_id, data):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    p = ph(driver)
+    fields = []
+    values = []
+    allowed = ["farmer_name","farm_name","crop_name","category","variety","grade",
+               "quantity_kg","unit_price","harvest_date","shelf_life_days",
+               "is_organic","location_name","latitude","longitude","description","status",
+               "photo_url","phone"]
+    for k in allowed:
+        if k in data:
+            val = data[k]
+            if k == "phone":
+                val = normalize_phone(val)
+            elif k == "is_organic":
+                val = 1 if val else 0
+            fields.append(f"{k} = {p}")
+            values.append(val)
+    if not fields:
+        conn.close()
+        return get_listing_by_id(listing_id)
+    values.append(listing_id)
+    cur.execute(f"UPDATE listings SET {', '.join(fields)} WHERE id = {p}", values)
+    if driver == "sqlite":
+        conn.commit()
+    conn.close()
+    return get_listing_by_id(listing_id)
+
+def delete_listing(listing_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute(f"UPDATE listings SET status='sold' WHERE id = {ph(driver)}", (listing_id,))
+    if driver == "sqlite":
+        conn.commit()
+    conn.close()
+
+# ==========================================================================
+#  BUYERS
+# ==========================================================================
+
+def get_all_buyers(crop=None):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    q = "SELECT * FROM buyers WHERE status = 'open'"
+    params = []
+    if crop:
+        q += f" AND LOWER(crop_name) LIKE LOWER({ph(driver)})"
+        params.append(f"%{crop.strip()}%")
+    q += " ORDER BY id DESC"
+    cur.execute(q, params)
+    rows = cur.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def get_buyer_by_id(buyer_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute(f"SELECT * FROM buyers WHERE id = {ph(driver)}", (buyer_id,))
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+def get_buyers_by_user(user_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute(f"SELECT * FROM buyers WHERE user_id = {ph(driver)} ORDER BY id DESC", (user_id,))
+    rows = cur.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def create_buyer(data):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    p = ph(driver)
+    cur.execute(f"""
+        INSERT INTO buyers (
+            buyer_name, company_type, crop_name, min_grade,
+            target_quantity_kg, max_budget_per_kg, location_name,
+            latitude, longitude, max_distance_km,
+            need_by_date, is_organic_required, status, created_at, user_id,
+            photo_url, phone
+        ) VALUES ({p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p})
+    """, (
+        data.get("buyer_name",          "Enterprise Buyer"),
+        data.get("company_type",        "Food Processor"),
+        data.get("crop_name",           "Wheat"),
+        data.get("min_grade",           "Grade B"),
+        float(data.get("target_quantity_kg", 10000)),
+        float(data.get("max_budget_per_kg",  0.40)),
+        data.get("location_name",       ""),
+        float(data.get("latitude",  0.0)),
+        float(data.get("longitude", 0.0)),
+        float(data.get("max_distance_km", 500)),
+        data.get("need_by_date",  now[:10]),
+        1 if data.get("is_organic_required") else 0,
+        "open",
+        now,
+        data.get("user_id"),
+        data.get("photo_url",     ""),
+        normalize_phone(data.get("phone", "")),
+    ))
+    if driver == "sqlite":
+        conn.commit()
+    bid = cur.lastrowid
+    conn.close()
+    return get_buyer_by_id(bid)
+
+def update_buyer(buyer_id, data):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    p = ph(driver)
+    fields = []
+    values = []
+    allowed = ["buyer_name","company_type","crop_name","min_grade",
+               "target_quantity_kg","max_budget_per_kg","location_name",
+               "latitude","longitude","max_distance_km",
+               "need_by_date","is_organic_required","status",
+               "photo_url","phone"]
+    for k in allowed:
+        if k in data:
+            val = data[k]
+            if k == "phone":
+                val = normalize_phone(val)
+            elif k == "is_organic_required":
+                val = 1 if val else 0
+            fields.append(f"{k} = {p}")
+            values.append(val)
+    if not fields:
+        conn.close()
+        return get_buyer_by_id(buyer_id)
+    values.append(buyer_id)
+    cur.execute(f"UPDATE buyers SET {', '.join(fields)} WHERE id = {p}", values)
+    if driver == "sqlite":
+        conn.commit()
+    conn.close()
+    return get_buyer_by_id(buyer_id)
+
+def delete_buyer(buyer_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute(f"UPDATE buyers SET status='closed' WHERE id = {ph(driver)}", (buyer_id,))
+    if driver == "sqlite":
+        conn.commit()
+    conn.close()
+
+# ==========================================================================
+#  ORDERS
+# ==========================================================================
+
+def get_all_orders(user_id=None):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    base_sql = """
+        SELECT o.*, l.user_id AS farmer_user_id, b.user_id AS buyer_user_id
+        FROM orders o
+        LEFT JOIN listings l ON o.listing_id = l.id
+        LEFT JOIN buyers b ON o.buyer_id = b.id
+    """
+    if user_id:
+        p = ph(driver)
+        cur.execute(
+            base_sql + f" WHERE o.user_id = {p} OR l.user_id = {p} OR b.user_id = {p} ORDER BY o.id DESC",
+            (user_id, user_id, user_id)
+        )
+    else:
+        cur.execute(base_sql + " ORDER BY o.id DESC")
+    rows = cur.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def get_order_by_id(order_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute(f"""
+        SELECT o.*, l.user_id AS farmer_user_id, b.user_id AS buyer_user_id
+        FROM orders o
+        LEFT JOIN listings l ON o.listing_id = l.id
+        LEFT JOIN buyers b ON o.buyer_id = b.id
+        WHERE o.id = {ph(driver)}
+    """, (order_id,))
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+def create_order(listing_id, buyer_id, farmer_name, buyer_name, crop_name,
+                 agreed_quantity_kg, agreed_price_per_kg,
+                 distance_km=0.0, user_id=None):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    now       = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    total_val = round(float(agreed_quantity_kg) * float(agreed_price_per_kg), 2)
+    p = ph(driver)
+    cur.execute(f"""
+        INSERT INTO orders (
+            listing_id, buyer_id, farmer_name, buyer_name, crop_name,
+            agreed_quantity_kg, agreed_price_per_kg, total_value,
+            distance_km, status, created_at, user_id
+        ) VALUES ({p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p},{p})
+    """, (
+        int(listing_id), int(buyer_id),
+        farmer_name, buyer_name, crop_name,
+        float(agreed_quantity_kg), float(agreed_price_per_kg),
+        total_val, float(distance_km),
+        "contract_confirmed", now, user_id,
+    ))
+    if driver == "sqlite":
+        conn.commit()
+    oid = cur.lastrowid
+    conn.close()
+    return get_order_by_id(oid)
+
+def update_order_status(order_id, status):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        f"UPDATE orders SET status = {ph(driver)} WHERE id = {ph(driver)}",
+        (status, order_id)
+    )
+    if driver == "sqlite":
+        conn.commit()
+    conn.close()
+    return get_order_by_id(order_id)
+
+
+# ==========================================================================
+#  MESSAGES / CHAT
+# ==========================================================================
+
+def get_messages(user_id, other_id=None, listing_id=None):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    p = ph(driver)
+    if other_id:
+        cur.execute(f"""
+            SELECT * FROM messages
+            WHERE ((sender_id={p} AND receiver_id={p}) OR (sender_id={p} AND receiver_id={p}))
+            ORDER BY id ASC
+        """, (user_id, other_id, other_id, user_id))
+    elif listing_id:
+        cur.execute(f"""
+            SELECT * FROM messages
+            WHERE listing_id={p} AND (sender_id={p} OR receiver_id={p})
+            ORDER BY id ASC
+        """, (listing_id, user_id, user_id))
+    else:
+        cur.execute(f"""
+            SELECT * FROM messages
+            WHERE sender_id={p} OR receiver_id={p}
+            ORDER BY id DESC
+        """, (user_id, user_id))
+    rows = cur.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def get_conversations(user_id):
+    """Get list of unique conversation partners with last message."""
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    p = ph(driver)
+    cur.execute(f"""
+        SELECT * FROM messages
+        WHERE sender_id={p} OR receiver_id={p}
+        ORDER BY id DESC
+    """, (user_id, user_id))
+    rows = cur.fetchall()
+    conn.close()
+    all_msgs = [dict(r) for r in rows]
+    seen = {}
+    convos = []
+    for m in all_msgs:
+        partner_id = m["receiver_id"] if m["sender_id"] == user_id else m["sender_id"]
+        if partner_id not in seen:
+            seen[partner_id] = True
+            m["partner_id"] = partner_id
+            m["partner_name"] = m["receiver_name"] if m["sender_id"] == user_id else m["sender_name"]
+            unread = len([x for x in all_msgs if x["sender_id"] == partner_id and not x["is_read"]])
+            m["unread_count"] = unread
+            convos.append(m)
+    return convos
+
+def create_message(sender_id, receiver_id, body, listing_id=None, sender_name="", receiver_name=""):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    p = ph(driver)
+    cur.execute(f"""
+        INSERT INTO messages (sender_id, receiver_id, listing_id, sender_name, receiver_name, body, is_read, created_at)
+        VALUES ({p},{p},{p},{p},{p},{p},0,{p})
+    """, (sender_id, receiver_id, listing_id, sender_name, receiver_name, body, now))
+    if driver == "sqlite":
+        conn.commit()
+    mid = cur.lastrowid
+    conn.close()
+    return get_message_by_id(mid)
+
+def get_message_by_id(msg_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute(f"SELECT * FROM messages WHERE id = {ph(driver)}", (msg_id,))
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+def mark_messages_read(user_id, sender_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    p = ph(driver)
+    cur.execute(f"UPDATE messages SET is_read=1 WHERE receiver_id={p} AND sender_id={p} AND is_read=0",
+                (user_id, sender_id))
+    if driver == "sqlite":
+        conn.commit()
+    conn.close()
+
+def count_unread_messages(user_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    p = ph(driver)
+    cur.execute(f"SELECT COUNT(*) as cnt FROM messages WHERE receiver_id={p} AND is_read=0", (user_id,))
+    row = cur.fetchone()
+    conn.close()
+    return dict(row)["cnt"] if row else 0
+
+# ==========================================================================
+#  REVIEWS / RATINGS
+# ==========================================================================
+
+def get_reviews_for_user(user_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute(f"SELECT * FROM reviews WHERE reviewee_id = {ph(driver)} ORDER BY id DESC", (user_id,))
+    rows = cur.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def get_avg_rating(user_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    p = ph(driver)
+    cur.execute(f"SELECT AVG(rating) as avg_r, COUNT(*) as cnt FROM reviews WHERE reviewee_id={p}", (user_id,))
+    row = cur.fetchone()
+    conn.close()
+    d = dict(row) if row else {"avg_r": 0, "cnt": 0}
+    return {"average": round(float(d["avg_r"] or 0), 1), "count": int(d["cnt"] or 0)}
+
+def create_review(reviewer_id, reviewee_id, rating, comment="", order_id=None, reviewer_name="", reviewee_name=""):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    p = ph(driver)
+    cur.execute(f"""
+        INSERT INTO reviews (reviewer_id, reviewee_id, order_id, rating, comment, reviewer_name, reviewee_name, created_at)
+        VALUES ({p},{p},{p},{p},{p},{p},{p},{p})
+    """, (reviewer_id, reviewee_id, order_id, int(rating), comment, reviewer_name, reviewee_name, now))
+    if driver == "sqlite":
+        conn.commit()
+    rid = cur.lastrowid
+    conn.close()
+    cur2_conn, cur2_driver = get_connection()
+    cur2 = cur2_conn.cursor()
+    cur2.execute(f"SELECT * FROM reviews WHERE id = {ph(cur2_driver)}", (rid,))
+    row = cur2.fetchone()
+    cur2_conn.close()
+    return dict(row) if row else None
+
+# ==========================================================================
+#  NOTIFICATIONS
+# ==========================================================================
+
+def get_notifications(user_id, unread_only=False):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    p = ph(driver)
+    q = f"SELECT * FROM notifications WHERE user_id={p}"
+    params = [user_id]
+    if unread_only:
+        q += f" AND is_read=0"
+    q += " ORDER BY id DESC LIMIT 50"
+    cur.execute(q, params)
+    rows = cur.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def create_notification(user_id, kind, title, body="", link_tab=""):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    p = ph(driver)
+    cur.execute(f"""
+        INSERT INTO notifications (user_id, kind, title, body, link_tab, is_read, created_at)
+        VALUES ({p},{p},{p},{p},{p},0,{p})
+    """, (user_id, kind, title, body, link_tab, now))
+    if driver == "sqlite":
+        conn.commit()
+    nid = cur.lastrowid
+    conn.close()
+    return nid
+
+def mark_notifications_read(user_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    p = ph(driver)
+    cur.execute(f"UPDATE notifications SET is_read=1 WHERE user_id={p} AND is_read=0", (user_id,))
+    if driver == "sqlite":
+        conn.commit()
+    conn.close()
+
+def count_unread_notifications(user_id):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    p = ph(driver)
+    cur.execute(f"SELECT COUNT(*) as cnt FROM notifications WHERE user_id={p} AND is_read=0", (user_id,))
+    row = cur.fetchone()
+    conn.close()
+    return dict(row)["cnt"] if row else 0
+
+# ==========================================================================
+#  COMMODITIES / REGISTERED PRODUCTS
+# ==========================================================================
+
+def get_all_commodities():
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT id, crop_name, crop_name AS name, category, unit, base_price AS avg_price, base_price, created_by, created_at FROM commodities ORDER BY id ASC")
+    rows = cur.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def get_commodity_by_name(crop_name):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    p = ph(driver)
+    cur.execute(
+        f"SELECT id, crop_name, crop_name AS name, category, unit, base_price AS avg_price, base_price, created_by, created_at "
+        f"FROM commodities WHERE LOWER(crop_name) = LOWER({p})",
+        (str(crop_name or "").strip(),)
+    )
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+def register_commodity(crop_name, category="Grains", base_price=0.50, unit="kg", created_by=None):
+    name = str(crop_name or "").strip()
+    if not name:
+        return None
+    existing = get_commodity_by_name(name)
+    if existing:
+        return existing
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    p = ph(driver)
+    cur.execute(f"""
+        INSERT INTO commodities (crop_name, category, unit, base_price, created_by, created_at)
+        VALUES ({p},{p},{p},{p},{p},{p})
+    """, (name, category or "Grains", unit or "kg", float(base_price or 0.50), created_by, now))
+    if driver == "sqlite":
+        conn.commit()
+    conn.close()
+    return get_commodity_by_name(name)

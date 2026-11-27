@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AgriSmart Portal</title>
+  <title>AgriSmart — All-in-One Connected Agricultural Portal</title>
+  <link rel="icon" href="/favicon.ico" type="image/svg+xml">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
@@ -29,9 +30,10 @@
       </div>
     </div>
 
+    <!-- Main Navigation Bar Connecting All Pages -->
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="flex items-center justify-between h-16">
-      
+        <!-- Logo -->
         <a href="portal.html" class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-900/30">
             <i data-lucide="sprout" class="w-6 h-6 text-slate-950 font-bold"></i>
@@ -45,6 +47,7 @@
           </div>
         </a>
 
+        <!-- Universal Page Links -->
         <nav class="hidden lg:flex items-center gap-1 bg-slate-900/90 p-1.5 rounded-xl border border-emerald-900/40 text-xs font-semibold">
           <a href="portal.html" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-slate-950 font-bold flex items-center gap-1.5 shadow">
             <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> All-in-One Hub
@@ -69,6 +72,7 @@
           </a>
         </nav>
 
+        <!-- Main App Link -->
         <div>
           <a href="index.html" class="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg transition">
             <i data-lucide="monitor" class="w-4 h-4"></i>
@@ -79,9 +83,10 @@
     </div>
   </header>
 
+  <!-- Main Body -->
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
 
-    
+    <!-- Welcome Hero -->
     <div class="p-8 rounded-3xl bg-gradient-to-br from-slate-900 via-emerald-950/70 to-slate-950 border border-emerald-800/60 shadow-2xl relative overflow-hidden">
       <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
         <div>
@@ -107,43 +112,20 @@
         </div>
       </div>
 
-      <div id="wifiShareBanner" class="mt-5 p-4 rounded-2xl bg-gradient-to-r from-blue-950/80 to-indigo-950/60 border border-blue-700/50 hidden">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <div class="p-2.5 rounded-xl bg-blue-500/20 text-blue-400">
-              <i data-lucide="wifi" class="w-5 h-5"></i>
-            </div>
-            <div>
-              <div class="text-sm font-bold text-white flex items-center gap-2">
-                <span>Share with Classmates & Lecturers</span>
-                <span class="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-bold border border-blue-500/30">Same WiFi Network</span>
-              </div>
-              <div class="text-xs text-slate-300 mt-0.5">Anyone on the same WiFi can open this URL on their phone or laptop:</div>
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <code id="wifiShareUrl" class="px-3 py-2 rounded-xl bg-slate-950 border border-blue-700/60 text-blue-300 font-mono text-sm font-bold select-all"></code>
-            <button onclick="copyShareLink()" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-1.5 transition">
-              <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy
-            </button>
-          </div>
-        </div>
-      </div>
-
-    
+      <!-- Real-Time Metrics Strip -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-8 pt-8 border-t border-emerald-900/40">
         <div class="p-4 rounded-2xl bg-slate-950/60 border border-emerald-900/30">
           <div class="text-xs text-slate-400 font-medium">Active Produce Supply</div>
-          <div class="text-2xl font-black text-white mt-1" id="statSupply">58.5 tons</div>
+          <div class="text-2xl font-black text-white mt-1" id="statSupply">-- tons</div>
           <div class="text-[11px] text-emerald-400 mt-1 flex items-center gap-1">
-            <i data-lucide="check" class="w-3 h-3"></i> 10 Quality Inspected Crops
+            <i data-lucide="check" class="w-3 h-3"></i> <span id="statListingsCount">--</span> Quality Inspected Batches
           </div>
         </div>
 
         <div class="p-4 rounded-2xl bg-slate-950/60 border border-emerald-900/30">
           <div class="text-xs text-slate-400 font-medium">Institutional Demand</div>
-          <div class="text-2xl font-black text-white mt-1" id="statDemand">95.0 tons</div>
-          <div class="text-[11px] text-amber-400 mt-1">Across 8 Corporate Buyers</div>
+          <div class="text-2xl font-black text-white mt-1" id="statDemand">-- tons</div>
+          <div class="text-[11px] text-amber-400 mt-1">Across <span id="statBuyersCount">--</span> Corporate Buyers</div>
         </div>
 
         <div class="p-4 rounded-2xl bg-slate-950/60 border border-emerald-900/30">
@@ -160,7 +142,7 @@
       </div>
     </div>
 
-  
+    <!-- The 6 Connected Modules Grid -->
     <div>
       <div class="flex items-center justify-between mb-4">
         <div>
@@ -174,7 +156,7 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
 
-      
+        <!-- Module 1: Marketplace -->
         <div class="p-6 rounded-2xl bg-slate-900/80 border border-emerald-900/40 hover:border-emerald-500/60 transition group flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between">
@@ -233,7 +215,7 @@
             </div>
             <h3 class="text-lg font-bold text-white mt-4">Price Intelligence & 30-Day Forecast</h3>
             <p class="text-xs text-slate-400 mt-2 leading-relaxed">
-              Interactive 90-day mandi price benchmarks, statistical confidence intervals, and automated market sentiment advisory for optimal inventory selling times.
+              Interactive 90-day live market price analytics, statistical confidence intervals, and automated market sentiment advisory for optimal inventory selling times.
             </p>
           </div>
           <div class="mt-6 pt-4 border-t border-slate-800 flex items-center gap-2">
@@ -350,12 +332,10 @@
     lucide.createIcons();
 
     const API_BASE = (() => {
-      const proto = window.location.protocol;
-      const host  = window.location.hostname;
-      const port  = window.location.port;
-      if ((proto === "http:" || proto === "https:") && (port === "5000" || port === "8000")) return "";
-      if (host === "127.0.0.1" || host === "localhost" || proto === "file:") return "http://127.0.0.1:5000";
-      return `http://${host}:5000`;
+      if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+        if (window.location.port === "5000" || window.location.port === "8000") return "";
+      }
+      return "http://127.0.0.1:5000";
     })();
 
     async function testDbConnection() {
@@ -373,40 +353,45 @@
       }
     }
 
-    async function loadNetworkInfo() {
+    async function loadPortalStats() {
+      let token = "";
       try {
-        const res = await fetch(`${API_BASE}/api/network-info`);
-        if (!res.ok) return;
-        const data = await res.json();
-        // Only show the WiFi banner if network IP differs from localhost
-        if (data.network_ip && data.network_ip !== "127.0.0.1") {
-          const banner = document.getElementById("wifiShareBanner");
-          const urlEl  = document.getElementById("wifiShareUrl");
-          if (banner && urlEl) {
-            urlEl.textContent = data.share_link;
-            banner.classList.remove("hidden");
-          }
-        }
-      } catch (e) {
-        console.warn("Network info unavailable:", e);
+        const saved = JSON.parse(localStorage.getItem("agri_current_user") || "null");
+        token = saved?.token || "";
+      } catch (_) {}
+      if (!token) {
+        const supEl = document.getElementById("statSupply");
+        const demEl = document.getElementById("statDemand");
+        if (supEl) supEl.textContent = "Members Only";
+        if (demEl) demEl.textContent = "Members Only";
+        return;
       }
-    }
-
-    function copyShareLink() {
-      const urlEl = document.getElementById("wifiShareUrl");
-      if (!urlEl) return;
-      navigator.clipboard.writeText(urlEl.textContent).then(() => {
-        const btn = event.target.closest("button");
-        const orig = btn.innerHTML;
-        btn.innerHTML = '<i data-lucide="check" class="w-3.5 h-3.5"></i> Copied!';
-        btn.classList.replace("bg-blue-600", "bg-emerald-600");
-        lucide.createIcons();
-        setTimeout(() => { btn.innerHTML = orig; btn.classList.replace("bg-emerald-600", "bg-blue-600"); lucide.createIcons(); }, 2500);
-      });
+      const headers = { "Authorization": `Bearer ${token}` };
+      try {
+        const [statsRes, buyersRes] = await Promise.all([
+          fetch(`${API_BASE}/api/stats`, { headers }),
+          fetch(`${API_BASE}/api/buyers`, { headers })
+        ]);
+        if (statsRes.ok) {
+          const st = await statsRes.json();
+          const supEl = document.getElementById("statSupply");
+          const lstEl = document.getElementById("statListingsCount");
+          const byrEl = document.getElementById("statBuyersCount");
+          if (supEl) supEl.textContent = `${(Number(st.total_volume_kg || 0) / 1000).toFixed(1)} tons`;
+          if (lstEl) lstEl.textContent = st.total_listings ?? 0;
+          if (byrEl) byrEl.textContent = st.total_buyers ?? 0;
+        }
+        if (buyersRes.ok) {
+          const buyers = await buyersRes.json();
+          const totalDemandKg = buyers.reduce((s, b) => s + Number(b.target_quantity_kg || 0), 0);
+          const demEl = document.getElementById("statDemand");
+          if (demEl) demEl.textContent = `${(totalDemandKg / 1000).toFixed(1)} tons`;
+        }
+      } catch (e) { /* ignore if offline */ }
     }
 
     testDbConnection();
-    loadNetworkInfo();
+    loadPortalStats();
   </script>
 </body>
 </html>
