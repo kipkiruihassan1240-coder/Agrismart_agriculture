@@ -78,41 +78,42 @@
           </div>
         </div>
 
-        <!-- Navigation Tabs (shown only to authenticated users) -->
-        <nav id="mainNavTabs" class="hidden items-center gap-1 bg-slate-900/90 p-1.5 rounded-xl border border-emerald-900/40">
-          <button data-tab="hub" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition active bg-brand-600 text-white shadow">
-            <i data-lucide="layout-grid" class="w-4 h-4 text-emerald-400"></i>
-            All-in-One Hub
-            <span class="px-1.5 py-0.2 rounded-full bg-emerald-400/20 text-emerald-300 text-[10px]">Connected</span>
+        <!-- Navigation Tabs (shown only to authenticated users; inactive tabs minimize automatically) -->
+        <nav id="mainNavTabs" class="hidden items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-emerald-900/40 shrink-0">
+          <button data-tab="hub" title="All-in-One Hub" aria-label="All-in-One Hub" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition active bg-brand-600 text-white shadow whitespace-nowrap">
+            <i data-lucide="layout-grid" class="w-4 h-4 text-emerald-300 shrink-0"></i>
+            <span class="nav-label">Hub</span>
           </button>
-          <button data-tab="marketplace" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white hover:bg-slate-800">
-            <i data-lucide="store" class="w-4 h-4"></i>
-            Marketplace
+          <button data-tab="marketplace" title="Marketplace" aria-label="Marketplace" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
+            <i data-lucide="store" class="w-4 h-4 shrink-0"></i>
+            <span class="nav-label">Marketplace</span>
           </button>
-          <button data-tab="matchmaker" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white hover:bg-slate-800">
-            <i data-lucide="zap" class="w-4 h-4 text-harvest-400"></i>
-            Smart Buyer Match
-            <span class="px-1.5 py-0.2 rounded-full bg-harvest-500/20 text-harvest-400 text-[10px]">AI</span>
+          <button data-tab="matchmaker" title="Smart Buyer Match (AI)" aria-label="Smart Buyer Match" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
+            <i data-lucide="zap" class="w-4 h-4 text-harvest-400 shrink-0"></i>
+            <span class="nav-label">Match</span>
+            <span class="nav-extra-badge px-1.5 py-0.2 rounded-full bg-harvest-500/20 text-harvest-400 text-[10px]">AI</span>
           </button>
-          <button data-tab="pricing" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white hover:bg-slate-800">
-            <i data-lucide="trending-up" class="w-4 h-4 text-brand-400"></i>
-            Price Intelligence
+          <button data-tab="pricing" title="Price Intelligence" aria-label="Price Intelligence" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
+            <i data-lucide="trending-up" class="w-4 h-4 text-brand-400 shrink-0"></i>
+            <span class="nav-label">Price Intel</span>
           </button>
-          <button data-tab="farmer" id="navTabFarmer" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white hover:bg-slate-800">
-            <i data-lucide="plus-circle" class="w-4 h-4"></i>
-            List Produce
+          <button data-tab="farmer" id="navTabFarmer" title="List Produce" aria-label="List Produce" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
+            <i data-lucide="plus-circle" class="w-4 h-4 shrink-0"></i>
+            <span class="nav-label">List Produce</span>
           </button>
-          <button data-tab="buyer" id="navTabBuyer" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white hover:bg-slate-800">
-            <i data-lucide="file-text" class="w-4 h-4"></i>
-            Post Tender
+          <button data-tab="buyer" id="navTabBuyer" title="Post Tender" aria-label="Post Tender" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
+            <i data-lucide="file-text" class="w-4 h-4 shrink-0"></i>
+            <span class="nav-label">Post Tender</span>
           </button>
-          <button data-tab="orders" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white hover:bg-slate-800">
-            <i data-lucide="handshake" class="w-4 h-4"></i>
-            Contracts (<span id="ordersCount">0</span>)
+          <button data-tab="orders" title="Contracts" aria-label="Contracts" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
+            <i data-lucide="handshake" class="w-4 h-4 shrink-0"></i>
+            <span class="nav-label">Contracts</span>
+            <span class="text-[10px] opacity-85">(<span id="ordersCount">0</span>)</span>
           </button>
-          <button data-tab="messages" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition text-slate-300 hover:text-white hover:bg-slate-800">
-            <i data-lucide="message-circle" class="w-4 h-4"></i>
-            Messages <span id="msgBadgeNav" class="hidden px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-bold">0</span>
+          <button data-tab="messages" title="Messages" aria-label="Messages" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition text-slate-300 hover:text-white hover:bg-slate-800 whitespace-nowrap">
+            <i data-lucide="message-circle" class="w-4 h-4 shrink-0"></i>
+            <span class="nav-label">Messages</span>
+            <span id="msgBadgeNav" class="hidden px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-bold">0</span>
           </button>
         </nav>
 
@@ -315,17 +316,45 @@
         </div>
       </div>
 
-      <!-- Connected Modules Quick Jump Cards -->
-      <div>
-        <div class="flex items-center justify-between mb-3">
-          <h2 class="text-base font-bold text-white flex items-center gap-2">
+      <!-- Connected Modules Quick Jump Bar (Minimized & Focused by default) -->
+      <div class="p-4 rounded-xl bg-slate-900/70 border border-emerald-900/40 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
             <i data-lucide="cpu" class="w-4 h-4 text-emerald-400"></i>
-            Connected Agricultural Modules
+            Quick Modules
+            <span class="text-[11px] font-normal text-slate-400">— Click any module to open it focused</span>
           </h2>
-          <span class="text-xs text-slate-400">Click any card to navigate immediately</span>
+          <button type="button" id="btnToggleHubModules" onclick="toggleHubModulesDetails()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-300 font-medium transition">
+            Expand Details
+          </button>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Compact 1-row quick-launch pills -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="switchTab('marketplace')" class="px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-emerald-950/70 border border-emerald-800/50 hover:border-emerald-500/60 text-xs font-semibold text-emerald-300 flex items-center gap-1.5 transition">
+            <i data-lucide="store" class="w-3.5 h-3.5"></i> Marketplace
+          </button>
+          <button type="button" onclick="switchTab('matchmaker')" class="px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-amber-950/50 border border-emerald-900/50 hover:border-harvest-500/60 text-xs font-semibold text-harvest-400 flex items-center gap-1.5 transition">
+            <i data-lucide="zap" class="w-3.5 h-3.5"></i> Matchmaker (AI)
+          </button>
+          <button type="button" onclick="switchTab('pricing')" class="px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-emerald-950/70 border border-emerald-900/50 hover:border-brand-500/60 text-xs font-semibold text-brand-400 flex items-center gap-1.5 transition">
+            <i data-lucide="trending-up" class="w-3.5 h-3.5"></i> Price Intel
+          </button>
+          <button type="button" onclick="switchTab('farmer')" class="px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-emerald-950/70 border border-emerald-900/50 hover:border-emerald-500/60 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition">
+            <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-emerald-400"></i> List Produce
+          </button>
+          <button type="button" onclick="switchTab('buyer')" class="px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-amber-950/50 border border-emerald-900/50 hover:border-harvest-500/60 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition">
+            <i data-lucide="file-text" class="w-3.5 h-3.5 text-harvest-400"></i> Post Tender
+          </button>
+          <button type="button" onclick="switchTab('orders')" class="px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-emerald-950/70 border border-emerald-900/50 hover:border-emerald-500/60 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition">
+            <i data-lucide="handshake" class="w-3.5 h-3.5 text-emerald-400"></i> Contracts
+          </button>
+          <button type="button" onclick="switchTab('messages')" class="px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-blue-950/50 border border-emerald-900/50 hover:border-blue-500/60 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition">
+            <i data-lucide="message-circle" class="w-3.5 h-3.5 text-blue-400"></i> Messages
+          </button>
+        </div>
+
+        <div id="hubExpandedModulesGrid" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2 border-t border-emerald-900/30">
           <!-- Card 1: Marketplace -->
           <div class="p-4 rounded-xl bg-slate-900/80 border border-emerald-900/40 hover:border-emerald-500/50 transition group flex flex-col justify-between">
             <div>
@@ -1496,6 +1525,94 @@
           <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
           Confirm &amp; Bind Contract
         </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Product Details Modal (opens when clicking any published product card) -->
+  <dialog id="productDetailModal" onclick="if(event.target===this)this.close()" class="bg-slate-900 text-slate-100 rounded-2xl border border-emerald-700/70 p-0 shadow-2xl max-w-2xl w-[94vw] m-auto overflow-hidden">
+    <div id="pdPhotoContainer" class="relative w-full h-56 bg-slate-950 border-b border-emerald-900/40 overflow-hidden">
+      <img id="pdPhotoImg" src="" alt="Product photo" class="hidden w-full h-full object-cover" />
+      <div id="pdPhotoPlaceholder" class="w-full h-full bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 flex items-center justify-center">
+        <div class="text-center">
+          <i data-lucide="wheat" class="w-14 h-14 text-emerald-600 mx-auto mb-1"></i>
+          <span id="pdPhotoLabel" class="text-xs text-emerald-400 font-semibold">Verified Farm Batch</span>
+        </div>
+      </div>
+      <button type="button" onclick="document.getElementById('productDetailModal').close()" aria-label="Close"
+        class="absolute top-3 right-3 w-8 h-8 rounded-full bg-slate-950/80 hover:bg-slate-900 border border-slate-700 text-slate-200 hover:text-white flex items-center justify-center transition">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <div class="p-6 space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div id="pdBadges" class="flex flex-wrap items-center gap-1.5 mb-2"></div>
+          <h3 id="pdTitle" class="text-xl font-extrabold text-white tracking-tight">--</h3>
+          <p id="pdVariety" class="text-xs text-emerald-400 font-medium mt-0.5">--</p>
+        </div>
+        <div class="text-right bg-slate-950/80 border border-emerald-900/50 rounded-xl px-4 py-2.5">
+          <div class="text-[10px] text-slate-400 uppercase font-semibold">Asking Rate</div>
+          <div id="pdPrice" class="text-xl font-extrabold text-emerald-400">$0.00 / kg</div>
+          <div id="pdPriceTon" class="text-[11px] text-slate-400">$0 / ton</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+        <div class="p-3 rounded-xl bg-slate-950/70 border border-emerald-900/30">
+          <div class="text-[10px] text-slate-500 uppercase font-semibold">Available Quantity</div>
+          <div id="pdQuantity" class="font-bold text-white text-sm mt-0.5">-- kg</div>
+          <div id="pdTons" class="text-[10px] text-slate-400">-- tons</div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-950/70 border border-emerald-900/30">
+          <div class="text-[10px] text-slate-500 uppercase font-semibold">Harvest Date</div>
+          <div id="pdHarvest" class="font-bold text-white text-sm mt-0.5">--</div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-950/70 border border-emerald-900/30">
+          <div class="text-[10px] text-slate-500 uppercase font-semibold">Shelf Life</div>
+          <div id="pdShelfLife" class="font-bold text-white text-sm mt-0.5">-- days</div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-950/70 border border-emerald-900/30">
+          <div class="text-[10px] text-slate-500 uppercase font-semibold">Origin Distance</div>
+          <div id="pdDistance" class="font-bold text-blue-300 text-sm mt-0.5">--</div>
+        </div>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-slate-950/60 border border-emerald-900/30 space-y-1.5 text-xs">
+        <div class="flex items-center gap-2 text-slate-200 font-semibold">
+          <i data-lucide="user" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+          <span id="pdFarm">--</span>
+        </div>
+        <div class="flex items-center gap-2 text-slate-300">
+          <i data-lucide="map-pin" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+          <span id="pdLocation">--</span>
+        </div>
+        <div id="pdPhoneRow" class="hidden flex items-center gap-2 text-emerald-300">
+          <i data-lucide="phone" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+          <a id="pdPhoneLink" href="#" class="hover:underline font-medium">--</a>
+        </div>
+      </div>
+
+      <div id="pdDescriptionWrap" class="hidden p-3 rounded-xl bg-slate-950/40 border border-slate-800 text-xs text-slate-300 italic leading-relaxed">
+        <span id="pdDescription"></span>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-950">
+        <button type="button" id="pdBtnDelete" class="hidden px-3 py-2 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-300 border border-rose-700/60 text-xs font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Remove Listing
+        </button>
+        <div class="flex flex-wrap items-center gap-2 ml-auto">
+          <button type="button" id="pdBtnMatch" class="px-3.5 py-2 rounded-lg bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-700/60 text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="zap" class="w-3.5 h-3.5 text-harvest-400"></i> Run AI Match
+          </button>
+          <button type="button" id="pdBtnChat" class="px-3.5 py-2 rounded-lg bg-blue-950 hover:bg-blue-900 text-blue-300 border border-blue-700/60 text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> Message Seller
+          </button>
+          <button type="button" id="pdBtnOrder" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-900/40 transition">
+            <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i> Order / Bind Contract
+          </button>
+        </div>
       </div>
     </div>
   </dialog>

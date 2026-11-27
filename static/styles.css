@@ -61,7 +61,23 @@ dialog::backdrop {
   50% { opacity: 0.75; }
 }
 
-/* Modern tabs */
+/* Modern tabs — active tab stays expanded; inactive tabs minimize cleanly */
+#mainNavTabs .nav-tab {
+  white-space: nowrap;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+#mainNavTabs .nav-tab:not(.active) {
+  padding-left: 0.55rem;
+  padding-right: 0.55rem;
+}
+#mainNavTabs .nav-tab:not(.active) .nav-label,
+#mainNavTabs .nav-tab:not(.active) .nav-extra-badge {
+  display: none;
+}
+#mainNavTabs .nav-tab:not(.active):hover {
+  background-color: rgba(30, 41, 59, 0.95);
+  color: #ffffff;
+}
 .nav-tab.active {
   background-color: #059669 !important;
   color: #ffffff !important;

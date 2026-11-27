@@ -24,7 +24,8 @@ let state = {
   currentUser: null,
   userLat: null,
   userLng: null,
-  userLocationName: ""
+  userLocationName: "",
+  lastPublishedListingId: null
 };
 
 function escapeHtml(str) {
@@ -246,6 +247,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
 let isContinuousView = false;
 
+function toggleHubModulesDetails() {
+  const grid = document.getElementById("hubExpandedModulesGrid");
+  const btn = document.getElementById("btnToggleHubModules");
+  if (!grid) return;
+  const nowHidden = grid.classList.toggle("hidden");
+  if (btn) btn.textContent = nowHidden ? "Expand Details" : "Minimize Details";
+  lucide.createIcons();
+}
+
 function toggleContinuousView() {
   isContinuousView = !isContinuousView;
   const btn = document.getElementById("btnContinuousView");
@@ -366,6 +376,13 @@ function setupTabs() {
 
 function switchTab(tabId) {
   state.activeTab = tabId;
+  if (isContinuousView) {
+    isContinuousView = false;
+    const btn = document.getElementById("btnContinuousView");
+    if (btn) {
+      btn.innerHTML = `<i data-lucide="layers" class="w-4 h-4"></i><span>View All Modules on One Page</span>`;
+    }
+  }
   const user = state.currentUser;
 
   // Enforce role-based access control
@@ -1165,6 +1182,7 @@ function renderListings() {
 
   grid.innerHTML = filtered.map(item => {
     const isPerishable = ["Fresh Tomato","Red Onion","Alphonso Mango"].includes(item.crop_name);
+    const isJustPublished = state.lastPublishedListingId && Number(item.id) === Number(state.lastPublishedListingId);
 
     // Real distance badge
     let distBadge = "";
@@ -1176,57 +1194,75 @@ function renderListings() {
         </span>`;
     }
 
-    // Photo header — show uploaded image or a styled crop placeholder
     const safeCrop = escapeHtml(item.crop_name);
-    const placeholderDiv = `<div class="w-full h-36 rounded-t-xl border-b border-emerald-900/40 bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 flex items-center justify-center">
-      <div class="text-center"><i data-lucide="wheat" class="w-10 h-10 text-emerald-700 mx-auto mb-1"></i>
-      <span class="text-[10px] text-emerald-600 font-semibold block">${safeCrop}</span></div></div>`;
+    const safeCat = escapeHtml(item.category || "Produce");
+    const safeVariety = escapeHtml(item.variety || "Standard");
+    const safeGrade = escapeHtml(item.grade || "Grade A");
+    const safeLoc = escapeHtml(item.location_name || "Agricultural Zone");
+    const safeFarm = escapeHtml(item.farm_name || "Verified Farm");
+    const safeFarmer = escapeHtml(item.farmer_name || "Producer");
+    const safeDesc = escapeHtml(item.description || "");
+    const safePhone = escapeHtml(item.phone || "");
+
+    const placeholderInner = `<div class="text-center"><i data-lucide="wheat" class="w-10 h-10 text-emerald-600 mx-auto mb-1"></i>
+      <span class="text-[11px] text-emerald-400 font-semibold block">${safeCrop}</span></div>`;
     const resolvedPhotoSrc = (item.photo_url && item.photo_url.length > 1)
       ? (item.photo_url.startsWith("http") ? item.photo_url : `${API_BASE}${item.photo_url}`)
       : "";
-    const photoHtml = resolvedPhotoSrc
+    const photoMedia = resolvedPhotoSrc
       ? `<img src="${escapeHtml(resolvedPhotoSrc)}" alt="${safeCrop}" loading="lazy"
            onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"
-           class="w-full h-36 object-cover rounded-t-xl border-b border-emerald-900/40" />
-         <div style="display:none" class="w-full h-36 rounded-t-xl border-b border-emerald-900/40 bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 items-center justify-center">
-           <div class="text-center"><i data-lucide="wheat" class="w-10 h-10 text-emerald-700 mx-auto mb-1"></i>
-           <span class="text-[10px] text-emerald-600 font-semibold block">${safeCrop}</span></div></div>`
-      : placeholderDiv;
+           class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+         <div style="display:none" class="w-full h-full bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 items-center justify-center">
+           ${placeholderInner}</div>`
+      : `<div class="w-full h-full bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 flex items-center justify-center">${placeholderInner}</div>`;
+
+    const photoHtml = `
+      <div class="relative w-full h-40 rounded-t-xl border-b border-emerald-900/40 overflow-hidden bg-slate-950">
+        ${photoMedia}
+        <div class="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-slate-950/90 to-transparent"></div>
+        ${isJustPublished ? `<span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold uppercase tracking-wide shadow">Just Published</span>` : ""}
+        <span class="pointer-events-none absolute bottom-2 right-2.5 px-2 py-0.5 rounded-md bg-slate-950/85 border border-emerald-800/60 text-[10px] text-emerald-300 font-semibold flex items-center gap-1 opacity-90 group-hover:opacity-100">
+          <i data-lucide="eye" class="w-3 h-3"></i> View Details
+        </span>
+      </div>`;
 
     // Phone link
-    const phoneHtml = (item.phone)
+    const phoneHtml = safePhone
       ? `<div class="flex items-center gap-1 text-[11px] text-emerald-300 mt-0.5">
            <i data-lucide="phone" class="w-3 h-3 text-emerald-500"></i>
-           <a href="tel:${item.phone}" class="hover:underline">${item.phone}</a>
+           <a href="tel:${safePhone}" class="hover:underline">${safePhone}</a>
          </div>`
       : "";
 
     return `
-      <div class="produce-card rounded-xl bg-slate-900/80 border border-emerald-900/40 flex flex-col overflow-hidden">
+      <div role="button" tabindex="0" onclick="handleProduceCardClick(event, ${item.id})"
+        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProductDetailModal(${item.id});}"
+        class="produce-card group cursor-pointer rounded-xl bg-slate-900/85 border ${isJustPublished ? 'border-emerald-400 shadow-lg shadow-emerald-900/30' : 'border-emerald-900/40'} hover:border-emerald-500/70 flex flex-col overflow-hidden focus:outline-none focus:ring-2 focus:ring-emerald-500">
         ${photoHtml}
         <div class="p-5 space-y-3 flex-1 flex flex-col justify-between">
           <div class="space-y-3">
             <!-- Pills Row -->
             <div class="flex items-center justify-between text-xs flex-wrap gap-1">
-              <span class="px-2 py-0.5 rounded-md bg-slate-950 text-slate-400 border border-emerald-950 font-medium">${item.category}</span>
+              <span class="px-2 py-0.5 rounded-md bg-slate-950 text-slate-400 border border-emerald-950 font-medium">${safeCat}</span>
               <div class="flex items-center gap-1.5 flex-wrap">
                 ${item.is_organic ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-bold flex items-center gap-1"><i data-lucide="leaf" class="w-3 h-3"></i> Organic</span>` : ""}
-                <span class="px-2 py-0.5 rounded-md bg-emerald-950 text-emerald-300 border border-emerald-800/60 font-semibold">${item.grade}</span>
+                <span class="px-2 py-0.5 rounded-md bg-emerald-950 text-emerald-300 border border-emerald-800/60 font-semibold">${safeGrade}</span>
                 ${distBadge}
               </div>
             </div>
             <!-- Title -->
             <div>
-              <h3 class="text-base font-bold text-white tracking-tight">${item.crop_name}</h3>
-              <p class="text-xs text-emerald-400 font-medium">${item.variety}</p>
+              <h3 class="text-base font-bold text-white group-hover:text-emerald-300 transition tracking-tight">${safeCrop}</h3>
+              <p class="text-xs text-emerald-400 font-medium">${safeVariety}</p>
             </div>
             <!-- Farm + Location + Phone -->
             <div class="space-y-1 text-xs border-t border-emerald-950 pt-2.5">
               <div class="flex items-center gap-1.5 text-slate-300 font-medium">
-                <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-500"></i>${item.location_name}
+                <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-500"></i>${safeLoc}
               </div>
               <div class="flex items-center gap-1.5 text-slate-400 text-[11px]">
-                <i data-lucide="user" class="w-3.5 h-3.5 text-slate-500"></i>${item.farm_name} (${item.farmer_name})
+                <i data-lucide="user" class="w-3.5 h-3.5 text-slate-500"></i>${safeFarm} (${safeFarmer})
               </div>
               ${phoneHtml}
             </div>
@@ -1234,33 +1270,33 @@ function renderListings() {
             <div class="grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-slate-950/70 border border-emerald-900/30 text-xs">
               <div>
                 <span class="text-[10px] text-slate-500 uppercase font-semibold">Available Batch</span>
-                <div class="font-bold text-white text-sm">${item.quantity_kg.toLocaleString()} kg</div>
-                <span class="text-[10px] text-slate-400">${(item.quantity_kg/1000).toFixed(1)} tons</span>
+                <div class="font-bold text-white text-sm">${Number(item.quantity_kg).toLocaleString()} kg</div>
+                <span class="text-[10px] text-slate-400">${(Number(item.quantity_kg)/1000).toFixed(1)} tons</span>
               </div>
               <div class="text-right">
                 <span class="text-[10px] text-slate-500 uppercase font-semibold">Asking Rate</span>
-                <div class="font-bold text-emerald-400 text-sm">$${item.unit_price.toFixed(2)} / kg</div>
-                <span class="text-[10px] text-slate-400">$${(item.unit_price*1000).toFixed(0)} / ton</span>
+                <div class="font-bold text-emerald-400 text-sm">$${Number(item.unit_price).toFixed(2)} / kg</div>
+                <span class="text-[10px] text-slate-400">$${(Number(item.unit_price)*1000).toFixed(0)} / ton</span>
               </div>
             </div>
             <!-- Shelf life -->
             <div class="flex items-center justify-between text-[11px] text-slate-400">
               <span class="flex items-center gap-1">
-                <i data-lucide="calendar" class="w-3 h-3 text-slate-500"></i>Harvest: ${item.harvest_date}
+                <i data-lucide="calendar" class="w-3 h-3 text-slate-500"></i>Harvest: ${escapeHtml(item.harvest_date || "")}
               </span>
               <span class="font-medium ${isPerishable ? "text-amber-400" : "text-slate-400"}">${item.shelf_life_days}d shelf life</span>
             </div>
-            ${item.description ? `<p class="text-xs text-slate-400 line-clamp-2 leading-relaxed italic bg-slate-950/40 p-2 rounded">"${item.description}"</p>` : ""}
+            ${safeDesc ? `<p class="text-xs text-slate-400 line-clamp-2 leading-relaxed italic bg-slate-950/40 p-2 rounded">"${safeDesc}"</p>` : ""}
           </div>
           <!-- Actions -->
           <div class="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-emerald-950">
-            <button onclick="triggerMatchForListing(${item.id})" class="px-2 py-1.5 rounded-lg bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-700/60 text-xs font-semibold flex items-center justify-center gap-1 transition">
+            <button type="button" onclick="triggerMatchForListing(${item.id})" class="px-2 py-1.5 rounded-lg bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-700/60 text-xs font-semibold flex items-center justify-center gap-1 transition">
               <i data-lucide="zap" class="w-3.5 h-3.5 text-harvest-400"></i>Match
             </button>
-            <button onclick="openChatWithListing(${item.id})" class="px-2 py-1.5 rounded-lg bg-blue-950 hover:bg-blue-900 text-blue-300 border border-blue-700/60 text-xs font-semibold flex items-center justify-center gap-1 transition">
+            <button type="button" onclick="openChatWithListing(${item.id})" class="px-2 py-1.5 rounded-lg bg-blue-950 hover:bg-blue-900 text-blue-300 border border-blue-700/60 text-xs font-semibold flex items-center justify-center gap-1 transition">
               <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>Chat
             </button>
-            <button onclick="quickOrderFromListing(${item.id})" class="px-2 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 text-xs font-bold flex items-center justify-center gap-1 shadow-sm transition">
+            <button type="button" onclick="quickOrderFromListing(${item.id})" class="px-2 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 text-xs font-bold flex items-center justify-center gap-1 shadow-sm transition">
               <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>Order
             </button>
           </div>
@@ -1269,6 +1305,106 @@ function renderListings() {
     `;
   }).join("");
 
+  lucide.createIcons();
+}
+
+function handleProduceCardClick(event, listingId) {
+  if (event && event.target && event.target.closest("button, a")) return;
+  openProductDetailModal(listingId);
+}
+
+function openProductDetailModal(listingId) {
+  const item = state.listings.find(l => Number(l.id) === Number(listingId));
+  const modal = document.getElementById("productDetailModal");
+  if (!item || !modal) return;
+
+  const photoImg = document.getElementById("pdPhotoImg");
+  const photoPlaceholder = document.getElementById("pdPhotoPlaceholder");
+  const photoLabel = document.getElementById("pdPhotoLabel");
+  const resolvedPhoto = (item.photo_url && item.photo_url.length > 1)
+    ? (item.photo_url.startsWith("http") ? item.photo_url : `${API_BASE}${item.photo_url}`)
+    : "";
+
+  if (photoLabel) photoLabel.textContent = item.crop_name || "Verified Produce";
+  if (resolvedPhoto && photoImg) {
+    photoImg.src = resolvedPhoto;
+    photoImg.alt = item.crop_name || "Product photo";
+    photoImg.classList.remove("hidden");
+    if (photoPlaceholder) photoPlaceholder.classList.add("hidden");
+    photoImg.onerror = () => {
+      photoImg.classList.add("hidden");
+      if (photoPlaceholder) photoPlaceholder.classList.remove("hidden");
+    };
+  } else {
+    if (photoImg) photoImg.classList.add("hidden");
+    if (photoPlaceholder) photoPlaceholder.classList.remove("hidden");
+  }
+
+  const badges = [];
+  badges.push(`<span class="px-2 py-0.5 rounded-md bg-slate-950 text-slate-300 border border-emerald-900 text-[11px] font-medium">${escapeHtml(item.category || "Produce")}</span>`);
+  badges.push(`<span class="px-2 py-0.5 rounded-md bg-emerald-950 text-emerald-300 border border-emerald-800/60 text-[11px] font-semibold">${escapeHtml(item.grade || "Grade A")}</span>`);
+  if (item.is_organic) {
+    badges.push(`<span class="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold">Organic Certified</span>`);
+  }
+  const pdBadges = document.getElementById("pdBadges");
+  if (pdBadges) pdBadges.innerHTML = badges.join("");
+
+  document.getElementById("pdTitle").textContent = item.crop_name || "Produce";
+  document.getElementById("pdVariety").textContent = item.variety || "Standard Prime";
+  document.getElementById("pdPrice").textContent = `$${Number(item.unit_price).toFixed(2)} / kg`;
+  document.getElementById("pdPriceTon").textContent = `$${(Number(item.unit_price) * 1000).toFixed(0)} / ton`;
+  document.getElementById("pdQuantity").textContent = `${Number(item.quantity_kg).toLocaleString()} kg`;
+  document.getElementById("pdTons").textContent = `${(Number(item.quantity_kg) / 1000).toFixed(1)} tons`;
+  document.getElementById("pdHarvest").textContent = item.harvest_date || "--";
+  document.getElementById("pdShelfLife").textContent = `${item.shelf_life_days || 30} days`;
+
+  let distText = item.location_name || "Region Hub";
+  if (state.userLat && state.userLng && item.latitude && item.longitude) {
+    const km = haversineKm(state.userLat, state.userLng, parseFloat(item.latitude), parseFloat(item.longitude));
+    if (km !== null) distText = `${km} km away`;
+  }
+  document.getElementById("pdDistance").textContent = distText;
+  document.getElementById("pdFarm").textContent = `${item.farm_name || "Farm"} — Managed by ${item.farmer_name || "Producer"}`;
+  document.getElementById("pdLocation").textContent = item.location_name || "--";
+
+  const phoneRow = document.getElementById("pdPhoneRow");
+  const phoneLink = document.getElementById("pdPhoneLink");
+  if (item.phone && phoneRow && phoneLink) {
+    phoneLink.textContent = item.phone;
+    phoneLink.href = `tel:${item.phone}`;
+    phoneRow.classList.remove("hidden");
+  } else if (phoneRow) {
+    phoneRow.classList.add("hidden");
+  }
+
+  const descWrap = document.getElementById("pdDescriptionWrap");
+  const descEl = document.getElementById("pdDescription");
+  if (item.description && descWrap && descEl) {
+    descEl.textContent = item.description;
+    descWrap.classList.remove("hidden");
+  } else if (descWrap) {
+    descWrap.classList.add("hidden");
+  }
+
+  const btnMatch = document.getElementById("pdBtnMatch");
+  const btnChat = document.getElementById("pdBtnChat");
+  const btnOrder = document.getElementById("pdBtnOrder");
+  const btnDelete = document.getElementById("pdBtnDelete");
+
+  if (btnMatch) btnMatch.onclick = () => { modal.close(); triggerMatchForListing(item.id); };
+  if (btnChat) btnChat.onclick = () => { modal.close(); openChatWithListing(item.id); };
+  if (btnOrder) btnOrder.onclick = () => { modal.close(); quickOrderFromListing(item.id); };
+
+  const canDelete = state.currentUser && (state.currentUser.role === "admin" || Number(state.currentUser.id) === Number(item.user_id));
+  if (btnDelete) {
+    btnDelete.classList.toggle("hidden", !canDelete);
+    btnDelete.onclick = async () => {
+      modal.close();
+      await deleteMyListing(item.id);
+    };
+  }
+
+  modal.showModal();
   lucide.createIcons();
 }
 
@@ -1894,6 +2030,17 @@ async function handleCreateListing(e) {
       throw new Error(errData.detail || `Server error: ${res.status}`);
     }
     const created = await res.json();
+    state.lastPublishedListingId = created.id || null;
+
+    // Reset Marketplace filters so the newly published product always appears right at the top
+    const searchEl = document.getElementById("searchInput");
+    const catEl = document.getElementById("filterCategory");
+    const orgEl = document.getElementById("filterOrganic");
+    const sortEl = document.getElementById("sortListings");
+    if (searchEl) searchEl.value = "";
+    if (catEl) catEl.value = "";
+    if (orgEl) orgEl.checked = false;
+    if (sortEl) sortEl.value = "newest";
 
     // Refresh commodities + listings so newly registered products appear everywhere
     try {
