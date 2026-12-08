@@ -1,90 +1,55 @@
-# AgriSmart — Smart Agricultural Marketplace with Price Analysis & Buyer Matching
+# AgriSmart — Smart Agricultural Marketplace
 
-**AgriSmart** is a modern agricultural commodity platform that empowers smallholders and large-scale farmers to bypass intermediary markups, obtain fair market valuation through predictive price intelligence, and automatically match with institutional enterprise buyers (food processors, supermarket chains, exporters, and wholesale aggregators).
+AgriSmart is a Flask-powered agricultural marketplace with farmer produce listings,
+buyer procurement tenders, buyer/seller matching, commodity price tools, orders,
+messaging and reviews.
 
----
+## Local setup (Windows / VS Code)
 
-## 🌟 Key Features
+1. Install Python 3.11+ and XAMPP.
+2. Start MySQL from the XAMPP Control Panel.
+3. Copy `.env.example` to `.env` and set your local MySQL credentials.
+4. In VS Code Terminal, run:
 
-### 1. 📊 Predictive Commodity Price Intelligence
-- **90-Day Historical Mandi & Spot Benchmarks**: Statistical time-series prices incorporating seasonal cycles, day-to-day volatility, and harvest peak supply dynamics.
-- **30-Day Forward Forecast Model**: Exponential smoothing, momentum drift, and Fourier seasonal decomposition with widening confidence bands.
-- **Farm-Gate to Retail Spread Monitoring**: Highlights middleman extraction margins (35% to 85%) to ensure farmers capture true market value.
-- **AI Market Advisory**: Evaluates market sentiment (Bullish / Bearish / Equilibrium) and provides actionable inventory release advice.
-
-### 2. 💡 Real-Time Fair-Price Advisor
-- Evaluates producer listings on the fly using baseline spot rates, quality grades (**Grade A** +12%, **Grade B** base, **Grade C** -18%), and certified organic status (+20% to +35% premium).
-- Provides immediate **Floor Price** (minimum bid), **Target Price** (optimal margin), and **Ceiling Price** (premium export benchmark) with 1-click form auto-fill.
-
-### 3. 🎯 Multi-Variable Smart Buyer Matchmaking Engine
-Evaluates every buyer-seller pairing across 5 critical dimensions (0–100 total score):
-1. **Crop & Variety Alignment (30 pts)**: Exact commodity taxonomy compatibility.
-2. **Price Competitiveness & Budget Fit (25 pts)**: Farmer asking price vs. buyer maximum budget tolerance.
-3. **Logistics & Geographic Proximity (15 pts)**: Haversine great-circle distance, freight cost calculation ($0.12/ton-km), and transit freshness penalties.
-4. **Quality Grade Compliance (15 pts)**: Produce grade meets or exceeds commercial buyer standards.
-5. **Volume Fulfillment (15 pts)**: Capacity ratio fulfillment and micro-batch aggregation.
-
-### 4. 🗄️ XAMPP MySQL & SQLite Dual Database Support
-- Connects automatically to **XAMPP MySQL** (`localhost:3306`, user: `root`, password: ``, database: `agrismart_db`).
-- Seamless automatic fallback to local SQLite (`agri_marketplace.db`) if MySQL is offline.
-
----
-
-## 🏗️ Project Structure
-
-```
-agri-smart-marketplace/
-├── .vscode/               # VS Code tasks, debugging configs & extensions
-├── static/
-│   ├── app.js             # Frontend JavaScript (API client, charts, interactive state)
-│   ├── index.html         # Responsive Single Page Application UI
-│   ├── styles.css         # Styling & visual enhancements
-│   └── AgriSmart_User_Guide.pdf
-├── app.py                 # Flask 3.x web application & REST API
-├── database.py            # Unified Database driver (XAMPP MySQL + SQLite fallback)
-├── matching_engine.py     # 5-factor scoring & freight calculations
-├── price_engine.py        # Time-series simulation & fair-price model
-├── seed_data.py           # Seed dataset (10 listings & 8 enterprise buyers)
-├── requirements.txt       # Clean dependencies (flask, flask-cors, pymysql)
-├── start_app.bat          # Standalone 1-click Windows launcher
-└── README.md
-```
-
----
-
-## 🚀 How to Run the App (No Antigravity Needed)
-
-### Option 1: Double-Click from Desktop or Folder
-1. Double-click the **`Start AgriSmart.bat`** file on your Desktop or in the project directory:
-   `C:\Users\User\.gemini\antigravity\scratch\agri-smart-marketplace\start_app.bat`
-2. It automatically checks and starts XAMPP MySQL, launches the Flask server, and opens your browser to:
-   **`http://127.0.0.1:5000`**
-
-### Option 2: Run in Visual Studio Code
-1. Open the project folder in VS Code:
-   `C:\Users\User\.gemini\antigravity\scratch\agri-smart-marketplace`
-2. Press **`F5`** (or click **Run & Debug** > **🚀 Run AgriSmart (Flask)**).
-3. The server starts immediately in your integrated terminal on port 5000.
-
-### Option 3: Command Line
 ```powershell
-cd "C:\Users\User\.gemini\antigravity\scratch\agri-smart-marketplace"
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe app.py
 ```
 
----
+5. Open `http://127.0.0.1:5000/index`.
+6. Check the API at `http://127.0.0.1:5000/api/system/status`.
 
-## 🔐 Demo Credentials
+Use the Flask server URL above; do not open `static/index.html` directly with Live Server
+as the API is served by Flask.
 
-| Role | Username | Password | Access Details |
-| :--- | :--- | :--- | :--- |
-| **Farmer** | `farmer` | `farmer123` | Producer Portal, Commodity Price Intel, Fair-Price Advisor |
-| **Buyer** | `buyer` | `buyer123` | Enterprise Procurement, Supply Tender, Matching Engine |
+## Security update
 
----
+See [SECURITY_AND_DEPLOYMENT.md](SECURITY_AND_DEPLOYMENT.md) for the implemented
+protections, database migration notes, production environment settings, and pre-launch
+test checklist.
 
-## 🛠️ VS Code Recommended Extensions
-- **Python** (`ms-python.python`)
-- **Pylance** (`ms-python.vscode-pylance`)
-- **Live Server** (`ritwickdey.liveserver`)
-- **Database Client** (`cweijan.vscode-database-client2`) — for direct MySQL & SQLite inspection
+**Do not publish the development server or XAMPP directly to the internet.** Public
+Kenya-wide access requires a production host, managed MySQL, HTTPS, a domain, backups,
+monitoring and a reviewed privacy/security process.
+
+## Important
+
+- Back up the current MySQL database before replacing the old code.
+- The old authentication token format is invalidated; all users need to sign in again.
+- Existing passwords are upgraded to the new hash format after a successful login.
+- New accounts need passwords of at least 10 characters.
+- Never upload `.env`, `.auth_secret`, database dumps or real user uploads to GitHub.
+
+## AgriSmart homepage images
+
+The homepage now includes two locally stored AgriSmart visual assets:
+- `static/images/agrismart-farmer-hero.png` — farmer-focused hero image on the sign-in / registration landing screen.
+- `static/images/agrismart-kenya-banner.png` — AgriSmart promotional banner below the landing content.
+
+The images are served from the Flask static directory, so they do not depend on third-party image hosting. Keep the `static/images/` directory when copying or deploying the project.
+
+## Environment file safety
+
+The distributable project intentionally does not include a real `.env` file. Copy `.env.example` to `.env`, then set a fresh `AGRI_SECRET_KEY` and your own database credentials. Never upload or share `.env`.

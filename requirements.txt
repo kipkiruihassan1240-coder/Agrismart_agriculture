@@ -1,4 +1,8 @@
-flask>=3.0.0
+Flask>=3.0.0,<4.0
 flask-cors>=4.0.0
-pymysql>=1.1.0
-pywin32>=306
+Flask-Limiter>=3.8.0
+python-dotenv>=1.0.1
+Pillow>=10.0.0
+PyMySQL>=1.1.0
+gunicorn>=22.0.0; platform_system != "Windows"
+pywin32>=306; platform_system == "Windows"

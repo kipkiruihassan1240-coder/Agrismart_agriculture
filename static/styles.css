@@ -1,4 +1,93 @@
-/* Custom styles and enhancements for AgriSmart */
+/* Custom styles and visual enhancements for AgriSmart */
+
+:root {
+  --agri-bg: #07110d;
+  --agri-surface: rgba(12, 22, 18, 0.78);
+  --agri-border: rgba(16, 185, 129, 0.18);
+  --agri-border-strong: rgba(52, 211, 153, 0.34);
+  --agri-glow-emerald: rgba(16, 185, 129, 0.16);
+  --agri-glow-amber: rgba(245, 158, 11, 0.11);
+}
+
+html, body {
+  font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+body {
+  background-color: var(--agri-bg);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 15% -10%, rgba(16, 185, 129, 0.14), transparent 60%),
+    radial-gradient(ellipse 65% 45% at 88% 8%, rgba(245, 158, 11, 0.08), transparent 55%),
+    radial-gradient(ellipse 90% 60% at 50% 100%, rgba(6, 78, 59, 0.18), transparent 65%);
+  background-attachment: fixed;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature brand mark & emblem shadow */
+.brand-logo-frame {
+  position: relative;
+  border-radius: 0.85rem;
+  overflow: hidden;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  box-shadow:
+    0 6px 20px -4px rgba(16, 185, 129, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Elevated glassmorphic panels */
+.agri-glass {
+  background: linear-gradient(160deg, rgba(15, 28, 23, 0.88) 0%, rgba(9, 17, 14, 0.92) 100%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--agri-border);
+  box-shadow:
+    0 20px 45px -24px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.agri-hero-surface {
+  background:
+    radial-gradient(circle at 85% 20%, rgba(245, 158, 11, 0.10), transparent 45%),
+    radial-gradient(circle at 12% 15%, rgba(16, 185, 129, 0.18), transparent 50%),
+    linear-gradient(135deg, rgba(11, 24, 19, 0.95) 0%, rgba(7, 22, 17, 0.94) 55%, rgba(13, 21, 20, 0.96) 100%);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  box-shadow:
+    0 24px 54px -26px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(52, 211, 153, 0.14);
+}
+
+.agri-kpi-tile {
+  background: rgba(6, 14, 11, 0.72);
+  border: 1px solid rgba(16, 185, 129, 0.16);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.agri-kpi-tile:hover {
+  transform: translateY(-2px);
+  border-color: rgba(52, 211, 153, 0.35);
+  box-shadow: 0 10px 24px -12px rgba(16, 185, 129, 0.25);
+}
+
+/* Primary & harvest gradient CTA shine */
+.btn-emerald-glow {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  box-shadow: 0 8px 22px -6px rgba(16, 185, 129, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.btn-emerald-glow:hover {
+  background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+  box-shadow: 0 12px 28px -6px rgba(16, 185, 129, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.btn-harvest-glow {
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+  box-shadow: 0 8px 22px -6px rgba(245, 158, 11, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.btn-harvest-glow:hover {
+  background: linear-gradient(135deg, #fcd34d 0%, #fbbf24 100%);
+  box-shadow: 0 12px 26px -6px rgba(245, 158, 11, 0.55);
+}
 
 @layer utilities {
   /* Custom sleek scrollbar */
@@ -7,7 +96,7 @@
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #09100d;
+    background: #07110d;
   }
   ::-webkit-scrollbar-thumb {
     background: #064e3b;
@@ -20,19 +109,19 @@
 
 /* Base dialog styling with modern backdrop */
 dialog::backdrop {
-  background-color: rgba(3, 7, 18, 0.75);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background-color: rgba(3, 10, 8, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 /* Card hover glow */
 .produce-card {
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease, box-shadow 0.22s ease;
 }
 .produce-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(16, 185, 129, 0.4);
-  box-shadow: 0 10px 25px -5px rgba(6, 78, 59, 0.25);
+  transform: translateY(-3px);
+  border-color: rgba(52, 211, 153, 0.45);
+  box-shadow: 0 16px 32px -12px rgba(6, 78, 59, 0.45);
 }
 
 /* Match score circular progress meter */
@@ -112,6 +201,30 @@ dialog::backdrop {
 }
 
 
+/* ── Responsive auth navigation visibility (resilient even without CDN) ── */
+#mainNavTabs:not(.nav-visible),
+#mobileBottomNav:not(.nav-visible) {
+  display: none !important;
+}
+@media (min-width: 768px) {
+  #mainNavTabs.nav-visible {
+    display: flex !important;
+    flex-direction: row;
+    align-items: center;
+  }
+  #mobileBottomNav.nav-visible {
+    display: none !important;
+  }
+}
+@media (max-width: 767px) {
+  #mainNavTabs.nav-visible {
+    display: none !important;
+  }
+  #mobileBottomNav.nav-visible {
+    display: flex !important;
+  }
+}
+
 /* ── Mobile bottom nav padding ──────────────────────────────────────── */
 @media (max-width: 767px) {
   main { padding-bottom: 70px !important; }
@@ -136,10 +249,6 @@ dialog::backdrop {
 /* ── Star rating hover ──────────────────────────────────────────────── */
 .star-btn { cursor: pointer; transition: transform 0.15s; }
 .star-btn:hover { transform: scale(1.3); }
-
-/* ── Smooth card hover ──────────────────────────────────────────────── */
-.produce-card { transition: transform 0.2s, box-shadow 0.2s; }
-.produce-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(16, 185, 129, 0.12); }
 
 /* ── Mobile nav active state ────────────────────────────────────────── */
 .mobile-nav-btn.text-emerald-400 { position: relative; }

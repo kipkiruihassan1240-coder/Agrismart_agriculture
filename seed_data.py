@@ -1,5 +1,9 @@
 from datetime import datetime, timedelta
-from database import get_connection, create_listing, create_buyer, get_all_listings, get_all_buyers, get_user_by_username, create_user, verify_password, hash_password, ph, get_all_commodities, register_commodity
+from database import (
+    get_connection, create_listing, create_buyer, get_all_listings, get_all_buyers,
+    get_user_by_username, create_user, verify_password, hash_password, ph,
+    get_all_commodities, register_commodity, get_all_livestock, create_livestock
+)
 
 DEFAULT_COMMODITIES = [
     ("Wheat",           "Grains",     0.32),
@@ -307,6 +311,156 @@ SAMPLE_BUYERS = [
     }
 ]
 
+SAMPLE_LIVESTOCK = [
+    {
+        "seller_name": "Samuel Bennett",
+        "farm_name": "Rift Valley Dairy & Cattle Ranch",
+        "species": "Cattle",
+        "breed": "Friesian Dairy Cow",
+        "title": "High-Yield Friesian In-Calf Heifer",
+        "age_label": "24 months",
+        "sex": "Female",
+        "weight_kg": 430.0,
+        "purpose": "Dairy",
+        "health_status": "Vaccinated & Vet Certified",
+        "vaccination_details": "FMD, Lumpy Skin & Anthrax vaccinated; dewormed",
+        "quantity_head": 4,
+        "price_kes": 95000.0,
+        "location_name": "Nakuru, Kenya",
+        "latitude": -0.3031,
+        "longitude": 36.0800,
+        "description": "Zero-grazed pedigree Friesian heifers producing 22–26L/day lineage. Ready for inspection at farm.",
+        "photo_url": "/static/images/livestock-cattle.jpg",
+        "phone": "+254712345678",
+    },
+    {
+        "seller_name": "Samuel Bennett",
+        "farm_name": "Laikipia Boran Ranch",
+        "species": "Cattle",
+        "breed": "Improved Kenyan Boran Bull",
+        "title": "Pedigree Boran Breeding & Beef Steers",
+        "age_label": "2.5 years",
+        "sex": "Male",
+        "weight_kg": 480.0,
+        "purpose": "Beef / Meat",
+        "health_status": "Vaccinated & Tick-Free",
+        "vaccination_details": "ECF immunized, FMD & Blackquarter vaccinated",
+        "quantity_head": 6,
+        "price_kes": 78000.0,
+        "location_name": "Nanyuki, Laikipia",
+        "latitude": 0.0067,
+        "longitude": 37.0722,
+        "description": "Hardy pastoralist-adapted Boran bulls with high carcass weight and strong disease resistance.",
+        "photo_url": "/static/images/livestock-cattle.jpg",
+        "phone": "+254712345678",
+    },
+    {
+        "seller_name": "Samuel Bennett",
+        "farm_name": "Kajiado Plains Livestock",
+        "species": "Goats",
+        "breed": "Galla Goat",
+        "title": "Pure Galla Breeding & Meat Goats",
+        "age_label": "14 months",
+        "sex": "Mixed",
+        "weight_kg": 42.0,
+        "purpose": "Breeding",
+        "health_status": "Vaccinated & Dewormed",
+        "vaccination_details": "CCPP & PPR vaccinated, regular acaricide dip",
+        "quantity_head": 18,
+        "price_kes": 14500.0,
+        "location_name": "Kitengela, Kajiado",
+        "latitude": -1.4730,
+        "longitude": 36.9600,
+        "description": "Fast-growing white Galla goats suited for semi-arid and commercial ranching across Kenya.",
+        "photo_url": "/static/images/livestock-goats.jpg",
+        "phone": "+254722456789",
+    },
+    {
+        "seller_name": "Samuel Bennett",
+        "farm_name": "Nyeri Highland Farms",
+        "species": "Goats",
+        "breed": "Toggenburg Dairy Goat",
+        "title": "Toggenburg Milk Goats (3.5L/day)",
+        "age_label": "18 months",
+        "sex": "Female",
+        "weight_kg": 48.0,
+        "purpose": "Dairy",
+        "health_status": "Vet Inspected & Healthy",
+        "vaccination_details": "PPR vaccinated and quarterly deworming complete",
+        "quantity_head": 8,
+        "price_kes": 22000.0,
+        "location_name": "Nyeri, Kenya",
+        "latitude": -0.4197,
+        "longitude": 36.9476,
+        "description": "High-lactation dairy goats ideal for smallholder or commercial goat milk production.",
+        "photo_url": "/static/images/livestock-goats.jpg",
+        "phone": "+254733987654",
+    },
+    {
+        "seller_name": "Samuel Bennett",
+        "farm_name": "Narok Savanna Dorpers",
+        "species": "Sheep",
+        "breed": "Dorper Sheep",
+        "title": "Prime Black-Headed Dorper Rams & Ewes",
+        "age_label": "12 months",
+        "sex": "Mixed",
+        "weight_kg": 46.0,
+        "purpose": "Beef / Meat",
+        "health_status": "Vaccinated & Healthy",
+        "vaccination_details": "Enterotoxemia & Rift Valley Fever vaccinated",
+        "quantity_head": 22,
+        "price_kes": 13500.0,
+        "location_name": "Narok, Kenya",
+        "latitude": -1.0783,
+        "longitude": 35.8601,
+        "description": "Well-fleshed Dorper sheep ready for slaughterhouse supply or herd restocking.",
+        "photo_url": "/static/images/livestock-sheep.jpg",
+        "phone": "+254711223344",
+    },
+    {
+        "seller_name": "Samuel Bennett",
+        "farm_name": "Kiambu Golden Flock",
+        "species": "Poultry",
+        "breed": "Improved Kienyeji (Kuroiler)",
+        "title": "Point-of-Lay Improved Kienyeji Pullets",
+        "age_label": "16 weeks",
+        "sex": "Female",
+        "weight_kg": 2.1,
+        "purpose": "Layers / Eggs",
+        "health_status": "Fully Vaccinated",
+        "vaccination_details": "Marek's, Newcastle, Gumboro & Fowl Typhoid vaccinated",
+        "quantity_head": 150,
+        "price_kes": 950.0,
+        "location_name": "Thika, Kiambu",
+        "latitude": -1.0332,
+        "longitude": 37.0693,
+        "description": "Hardy free-range Kuroiler & Kari Improved Kienyeji hens ready to start laying in 3 weeks.",
+        "photo_url": "/static/images/livestock-poultry.jpg",
+        "phone": "+254700112233",
+    },
+    {
+        "seller_name": "Samuel Bennett",
+        "farm_name": "Eldoret Poultry Hub",
+        "species": "Poultry",
+        "breed": "Cobb 500 Broilers",
+        "title": "Market-Ready 6-Week Broiler Batch",
+        "age_label": "6 weeks",
+        "sex": "Mixed",
+        "weight_kg": 2.3,
+        "purpose": "Broilers / Meat",
+        "health_status": "Vaccinated & Healthy",
+        "vaccination_details": "Newcastle & Gumboro schedule complete",
+        "quantity_head": 200,
+        "price_kes": 550.0,
+        "location_name": "Eldoret, Uasin Gishu",
+        "latitude": 0.5143,
+        "longitude": 35.2698,
+        "description": "Uniform dressed-weight broiler flock suitable for hotels, butcheries, and supermarkets.",
+        "photo_url": "/static/images/livestock-poultry.jpg",
+        "phone": "+254799887766",
+    },
+]
+
 def seed_database_if_empty():
     _seed_users()
     if len(get_all_commodities()) == 0:
@@ -320,6 +474,14 @@ def seed_database_if_empty():
     if len(buyers) == 0:
         for b in SAMPLE_BUYERS:
             create_buyer(b)
+    if len(get_all_livestock()) == 0:
+        farmer_user = get_user_by_username("farmer")
+        uid = farmer_user["id"] if farmer_user else None
+        for lv in SAMPLE_LIVESTOCK:
+            item = dict(lv)
+            if uid:
+                item["user_id"] = uid
+            create_livestock(item)
 
 DEMO_USERS = [
     {"username": "farmer",   "password": "farmer123",  "full_name": "Samuel Bennett",       "role": "farmer", "entity_name": "Demo Farm",           "location_name": "Nairobi, Kenya"},

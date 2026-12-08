@@ -100,33 +100,44 @@ class MatchingEngine:
             insights.append(f"Partial fulfillment: Covers {fulfill_ratio*100:.1f}% of order ({avail_qty:,.0f} of {target_qty:,.0f} kg).")
 
         # 5. Geographic Proximity & Freight (Weight: 15)
-        lat1 = float(listing.get("latitude") or 38.5)
-        lon1 = float(listing.get("longitude") or -95.0)
-        lat2 = float(buyer.get("latitude") or 39.0)
-        lon2 = float(buyer.get("longitude") or -94.0)
+        # Never invent coordinates. Missing/zero legacy coordinates are unknown.
+        def valid_coordinate_pair(record):
+            try:
+                lat = float(record.get("latitude"))
+                lon = float(record.get("longitude"))
+            except (TypeError, ValueError):
+                return None
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                return None
+            # The database's historical default is (0, 0), not a real Kenya location.
+            if lat == 0.0 and lon == 0.0:
+                return None
+            return lat, lon
 
-        dist_km = haversine_distance_km(lat1, lon1, lat2, lon2)
-        max_dist = float(buyer.get("max_distance_km", 300.0))
-
-        if dist_km <= 50.0:
-            distance_score = 15.0
-            insights.append(f"Local transit: Farm is only {dist_km:.1f} km away, minimizing carbon and logistics overhead.")
-        elif dist_km <= max_dist:
-            decay = (dist_km - 50.0) / max(1.0, (max_dist - 50.0))
-            distance_score = max(2.0, round(15.0 - (decay * 12.0), 1))
-            insights.append(f"Transit radius acceptable: {dist_km:.1f} km distance (within max {max_dist:.0f} km limit).")
+        farmer_coords = valid_coordinate_pair(listing)
+        buyer_coords = valid_coordinate_pair(buyer)
+        dist_km = None
+        freight_cost = None
+        distance_score = 0.0
+        if farmer_coords and buyer_coords:
+            dist_km = haversine_distance_km(*farmer_coords, *buyer_coords)
+            max_dist = float(buyer.get("max_distance_km", 300.0) or 300.0)
+            if dist_km <= 50.0:
+                distance_score = 15.0
+                insights.append(f"GPS distance: farm and buyer are {dist_km:.1f} km apart (straight-line estimate).")
+            elif dist_km <= max_dist:
+                decay = (dist_km - 50.0) / max(1.0, (max_dist - 50.0))
+                distance_score = max(2.0, round(15.0 - (decay * 12.0), 1))
+                insights.append(f"GPS distance: {dist_km:.1f} km apart, within buyer's {max_dist:.0f} km radius.")
+            else:
+                insights.append(f"GPS distance: {dist_km:.1f} km, outside buyer's {max_dist:.0f} km radius.")
+            if listing.get("crop_name") in self.PERISHABLE_CROPS and dist_km > 200.0:
+                distance_score *= 0.6
+                insights.append("Transit caution: perishable produce over 200 km may require a refrigerated supply chain.")
+            min_qty_tons = min(avail_qty, target_qty) / 1000.0
+            freight_cost = round(dist_km * min_qty_tons * 0.12, 2)
         else:
-            distance_score = 0.0
-            insights.append(f"Exceeds buyer radius: {dist_km:.1f} km distance exceeds {max_dist:.0f} km threshold.")
-
-        # Perishable distance penalty
-        if listing.get("crop_name") in self.PERISHABLE_CROPS and dist_km > 200.0:
-            distance_score *= 0.6
-            insights.append(f"Transit caution: Perishable crop transported over {dist_km:.0f} km requires reefer cold chain.")
-
-        # Freight estimation: $0.12 per ton-km
-        min_qty_tons = min(avail_qty, target_qty) / 1000.0
-        freight_cost = round(dist_km * min_qty_tons * 0.12, 2)
+            insights.append("Distance unavailable: accurate GPS coordinates are needed for both the farm and buyer location.")
 
         total_score = round(crop_match_score + grade_score + price_score + volume_score + distance_score, 1)
 

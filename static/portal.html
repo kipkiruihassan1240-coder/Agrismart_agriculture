@@ -3,30 +3,30 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AgriSmart — All-in-One Connected Agricultural Portal</title>
-  <link rel="icon" href="/favicon.ico" type="image/svg+xml">
+  <title>AgriSmart — Kenyan Agricultural &amp; Livestock Marketplace</title>
+  <link rel="icon" href="/static/images/agrismart-logo.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body class="min-h-full flex flex-col font-sans antialiased bg-[#0c1410] text-slate-100 selection:bg-emerald-500 selection:text-white">
+<body class="min-h-full flex flex-col font-sans antialiased bg-[#07110d] text-slate-100 selection:bg-emerald-500 selection:text-white">
 
   <!-- Universal Header Navigation Connecting All Pages -->
-  <header class="border-b border-emerald-900/40 bg-slate-950/90 backdrop-blur sticky top-0 z-50">
+  <header class="border-b border-emerald-500/20 bg-slate-950/85 backdrop-blur-xl sticky top-0 z-50 shadow-lg shadow-black/30">
+    <div class="h-0.5 w-full bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400"></div>
     <div class="border-b border-emerald-950 px-4 py-1.5 text-xs flex items-center justify-between text-slate-400">
       <div class="flex items-center gap-2">
-        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-semibold">
+        <span id="dbStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-semibold">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          Connected Master Portal
+          Marketplace Online
         </span>
-        <span class="text-slate-500 hidden sm:inline">|</span>
-        <span class="text-slate-400 text-[11px] hidden sm:inline">XAMPP MySQL Database: <strong class="text-emerald-400">agrismart_db</strong> (Port 3306)</span>
       </div>
-      <div class="flex items-center gap-4 text-xs">
-        <a href="AgriSmart_User_Guide.pdf" target="_blank" class="text-slate-400 hover:text-white flex items-center gap-1">
-          <i data-lucide="book-open" class="w-3.5 h-3.5"></i> Documentation
-        </a>
+      <div class="text-emerald-300/80 text-[11px] hidden sm:block font-medium">
+        Direct Crop &amp; Livestock Trading &bull; Kenya
       </div>
     </div>
 
@@ -35,48 +35,51 @@
       <div class="flex items-center justify-between h-16">
         <!-- Logo -->
         <a href="portal.html" class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-900/30">
-            <i data-lucide="sprout" class="w-6 h-6 text-slate-950 font-bold"></i>
+          <div class="w-11 h-11 brand-logo-frame shrink-0 bg-emerald-950">
+            <img src="/static/images/agrismart-logo.png" alt="AgriSmart Logo" class="w-full h-full object-cover">
           </div>
           <div>
             <div class="flex items-center gap-2">
-              <span class="text-xl font-bold tracking-tight text-white">Agri<span class="text-emerald-400">Smart</span></span>
-              <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 bg-emerald-950 text-emerald-300 border border-emerald-800/50 rounded-md">Unified Portal</span>
+              <span class="text-xl font-extrabold tracking-tight text-white">Agri<span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">Smart</span></span>
+              <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 rounded-full">Kenya</span>
             </div>
-            <p class="text-[11px] text-slate-400">Connected Agricultural Trading & Analytics Platform</p>
+            <p class="text-[11px] text-slate-400">Direct Farmer-to-Buyer Trading &amp; Market Prices</p>
           </div>
         </a>
 
         <!-- Universal Page Links -->
         <nav class="hidden lg:flex items-center gap-1 bg-slate-900/90 p-1.5 rounded-xl border border-emerald-900/40 text-xs font-semibold">
           <a href="portal.html" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-slate-950 font-bold flex items-center gap-1.5 shadow">
-            <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> All-in-One Hub
+            <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Overview
           </a>
           <a href="marketplace.html" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 transition">
             <i data-lucide="store" class="w-3.5 h-3.5"></i> Marketplace
           </a>
+          <a href="livestock.html" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 transition">
+            <i data-lucide="paw-print" class="w-3.5 h-3.5 text-amber-400"></i> Livestock
+          </a>
           <a href="matching.html" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 transition">
-            <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i> Matchmaker
+            <i data-lucide="handshake" class="w-3.5 h-3.5 text-amber-400"></i> Matches
           </a>
           <a href="prices.html" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 transition">
-            <i data-lucide="trending-up" class="w-3.5 h-3.5 text-emerald-400"></i> Price Intel
+            <i data-lucide="trending-up" class="w-3.5 h-3.5 text-emerald-400"></i> Prices
           </a>
           <a href="farmer.html" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 transition">
-            <i data-lucide="tractor" class="w-3.5 h-3.5"></i> Farmer
+            <i data-lucide="tractor" class="w-3.5 h-3.5"></i> Sell Produce
           </a>
           <a href="buyer.html" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 transition">
-            <i data-lucide="building-2" class="w-3.5 h-3.5"></i> Buyer
+            <i data-lucide="building-2" class="w-3.5 h-3.5"></i> Buyer Tender
           </a>
           <a href="orders.html" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 transition">
-            <i data-lucide="handshake" class="w-3.5 h-3.5"></i> Contracts
+            <i data-lucide="file-check-2" class="w-3.5 h-3.5"></i> Contracts
           </a>
         </nav>
 
         <!-- Main App Link -->
         <div>
           <a href="index.html" class="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg transition">
-            <i data-lucide="monitor" class="w-4 h-4"></i>
-            <span>Interactive Web App</span>
+            <i data-lucide="log-in" class="w-4 h-4"></i>
+            <span>Open App</span>
           </a>
         </div>
       </div>
@@ -87,70 +90,129 @@
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
 
     <!-- Welcome Hero -->
-    <div class="p-8 rounded-3xl bg-gradient-to-br from-slate-900 via-emerald-950/70 to-slate-950 border border-emerald-800/60 shadow-2xl relative overflow-hidden">
+    <div class="p-8 rounded-3xl agri-hero-surface relative overflow-hidden">
       <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-        <div>
-          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-xs font-bold uppercase tracking-wider">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-            All Pages Connected at Once
+        <div class="flex items-start gap-5">
+          <div class="hidden sm:block w-16 h-16 brand-logo-frame shrink-0 mt-1">
+            <img src="/static/images/agrismart-logo.png" alt="AgriSmart Emblem" class="w-full h-full object-cover">
           </div>
-          <h1 class="text-3xl sm:text-4xl font-black text-white mt-3 tracking-tight">
-            AgriSmart <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-200">Central Launchpad</span>
-          </h1>
-          <p class="text-slate-300 mt-2 max-w-2xl text-sm leading-relaxed">
-            Welcome to the centralized dashboard connecting every module of your agricultural marketplace: Live Listings, AI Smart Matching, 90-Day Spot Pricing, Trade Contracts, and XAMPP MySQL.
-          </p>
+          <div>
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 text-xs font-bold uppercase tracking-wider">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              Kenyan Agricultural Exchange
+            </div>
+            <h1 class="text-3xl sm:text-4xl font-extrabold text-white mt-3 tracking-tight">
+              AgriSmart <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-200">Marketplace</span>
+            </h1>
+            <p class="text-slate-300 mt-2 max-w-2xl text-sm leading-relaxed">
+              Trade crops and livestock (KSh) directly between Kenyan farmers and verified buyers — with live GPS distance, 90-day market price trends, direct chat, and binding trade contracts.
+            </p>
+          </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3">
-          <a href="index.html" class="px-5 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm flex items-center gap-2 shadow-xl shadow-emerald-900/40 transition">
-            <i data-lucide="play" class="w-4 h-4 fill-slate-950"></i> Launch Full Application
+        <div class="flex flex-wrap items-center gap-3 shrink-0">
+          <a href="index.html" class="px-5 py-3 rounded-2xl btn-emerald-glow text-slate-950 font-extrabold text-sm flex items-center gap-2 transition">
+            <i data-lucide="arrow-right" class="w-4 h-4"></i> Sign In / Enter Marketplace
           </a>
-          <button onclick="testDbConnection()" class="px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-emerald-800/80 text-xs font-bold text-emerald-400 flex items-center gap-2 transition">
-            <i data-lucide="database" class="w-4 h-4"></i> Test XAMPP Sync
-          </button>
+          <a href="livestock.html" class="px-4 py-3 rounded-2xl btn-harvest-glow text-slate-950 text-xs font-bold flex items-center gap-2 transition">
+            <i data-lucide="paw-print" class="w-4 h-4"></i> Livestock (KSh)
+          </a>
         </div>
       </div>
 
       <!-- Real-Time Metrics Strip -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-8 pt-8 border-t border-emerald-900/40">
-        <div class="p-4 rounded-2xl bg-slate-950/60 border border-emerald-900/30">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-8 pt-8 border-t border-emerald-500/15">
+        <div class="p-4 rounded-2xl agri-kpi-tile">
           <div class="text-xs text-slate-400 font-medium">Active Produce Supply</div>
-          <div class="text-2xl font-black text-white mt-1" id="statSupply">-- tons</div>
+          <div class="text-2xl font-extrabold text-white mt-1 tabular-nums" id="statSupply">-- tons</div>
           <div class="text-[11px] text-emerald-400 mt-1 flex items-center gap-1">
             <i data-lucide="check" class="w-3 h-3"></i> <span id="statListingsCount">--</span> Quality Inspected Batches
           </div>
         </div>
 
-        <div class="p-4 rounded-2xl bg-slate-950/60 border border-emerald-900/30">
-          <div class="text-xs text-slate-400 font-medium">Institutional Demand</div>
-          <div class="text-2xl font-black text-white mt-1" id="statDemand">-- tons</div>
-          <div class="text-[11px] text-amber-400 mt-1">Across <span id="statBuyersCount">--</span> Corporate Buyers</div>
+        <div class="p-4 rounded-2xl agri-kpi-tile">
+          <div class="text-xs text-slate-400 font-medium">Buyer Demand</div>
+          <div class="text-2xl font-extrabold text-white mt-1 tabular-nums" id="statDemand">-- tons</div>
+          <div class="text-[11px] text-amber-400 mt-1">Across <span id="statBuyersCount">--</span> Verified Buyers</div>
         </div>
 
-        <div class="p-4 rounded-2xl bg-slate-950/60 border border-emerald-900/30">
+        <div class="p-4 rounded-2xl agri-kpi-tile">
           <div class="text-xs text-slate-400 font-medium">Farmer Margin Premium</div>
-          <div class="text-2xl font-black text-emerald-400 mt-1">+22.4%</div>
-          <div class="text-[11px] text-slate-400 mt-1">Bypassing wholesale brokers</div>
+          <div class="text-2xl font-extrabold text-emerald-400 mt-1 tabular-nums">+22.4%</div>
+          <div class="text-[11px] text-slate-400 mt-1">Direct farm-to-buyer sales</div>
         </div>
 
-        <div class="p-4 rounded-2xl bg-slate-950/60 border border-emerald-900/30">
-          <div class="text-xs text-slate-400 font-medium">Matching Engine Score</div>
-          <div class="text-2xl font-black text-blue-400 mt-1">94.8%</div>
-          <div class="text-[11px] text-slate-400 mt-1">5-Factor weighted logistics</div>
+        <div class="p-4 rounded-2xl agri-kpi-tile">
+          <div class="text-xs text-slate-400 font-medium">Match Reliability</div>
+          <div class="text-2xl font-extrabold text-blue-400 mt-1 tabular-nums">94.8%</div>
+          <div class="text-[11px] text-slate-400 mt-1">Price, grade &amp; distance</div>
         </div>
       </div>
     </div>
 
-    <!-- The 6 Connected Modules Grid -->
+    <!-- Featured Agricultural Showcase -->
+    <div class="space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-xl font-bold text-white flex items-center gap-2">
+            <i data-lucide="image" class="w-5 h-5 text-emerald-400"></i>
+            Featured Across Kenya
+          </h2>
+          <p class="text-xs text-slate-400">Fresh produce harvests, livestock farms, and direct farm-to-buyer contracts.</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <a href="marketplace.html" class="produce-card group relative h-44 rounded-2xl overflow-hidden border border-emerald-500/25 block">
+          <img src="/static/images/home-fresh-produce.jpg" alt="Fresh Kenyan harvest produce" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" loading="lazy">
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"></div>
+          <span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-emerald-500/20 backdrop-blur-md border border-emerald-400/40 text-emerald-200 text-[10px] font-bold uppercase tracking-wider">Produce</span>
+          <div class="absolute bottom-3 left-3.5 right-3.5">
+            <div class="text-sm font-extrabold text-white group-hover:text-emerald-300 transition">Fresh Crops &amp; Fruits</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">Avocados, maize, tomatoes &amp; more</div>
+          </div>
+        </a>
+
+        <a href="livestock.html" class="produce-card group relative h-44 rounded-2xl overflow-hidden border border-amber-500/25 block">
+          <img src="/static/images/livestock-cattle.jpg" alt="Kenyan dairy and beef cattle" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" loading="lazy">
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"></div>
+          <span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-amber-500/20 backdrop-blur-md border border-amber-400/40 text-amber-200 text-[10px] font-bold uppercase tracking-wider">KSh Rates</span>
+          <div class="absolute bottom-3 left-3.5 right-3.5">
+            <div class="text-sm font-extrabold text-white group-hover:text-amber-300 transition">Dairy &amp; Beef Cattle</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">Friesian, Ayrshire &amp; Boran herds</div>
+          </div>
+        </a>
+
+        <a href="livestock.html" class="produce-card group relative h-44 rounded-2xl overflow-hidden border border-amber-500/25 block">
+          <img src="/static/images/livestock-poultry.jpg" alt="Kenyan poultry, goats and sheep" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" loading="lazy">
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"></div>
+          <span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-amber-500/20 backdrop-blur-md border border-amber-400/40 text-amber-200 text-[10px] font-bold uppercase tracking-wider">Livestock</span>
+          <div class="absolute bottom-3 left-3.5 right-3.5">
+            <div class="text-sm font-extrabold text-white group-hover:text-amber-300 transition">Goats, Sheep &amp; Poultry</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">Vaccinated stock with farm GPS</div>
+          </div>
+        </a>
+
+        <a href="matching.html" class="produce-card group relative h-44 rounded-2xl overflow-hidden border border-emerald-500/25 block">
+          <img src="/static/images/home-agri-trade.jpg" alt="Kenyan farmer and buyer inspecting farm harvest" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" loading="lazy">
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"></div>
+          <span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-emerald-500/20 backdrop-blur-md border border-emerald-400/40 text-emerald-200 text-[10px] font-bold uppercase tracking-wider">Direct Trade</span>
+          <div class="absolute bottom-3 left-3.5 right-3.5">
+            <div class="text-sm font-extrabold text-white group-hover:text-emerald-300 transition">Direct Farm Contracts</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">Connect nearby buyers &amp; farmers</div>
+          </div>
+        </a>
+      </div>
+    </div>
+
+    <!-- Marketplace Services Grid -->
     <div>
       <div class="flex items-center justify-between mb-4">
         <div>
           <h2 class="text-xl font-bold text-white flex items-center gap-2">
             <i data-lucide="grid" class="w-5 h-5 text-emerald-400"></i>
-            All Application Modules (One-Click Access)
+            Marketplace Sections
           </h2>
-          <p class="text-xs text-slate-400">Every module is connected to the same backend REST API and XAMPP MySQL database.</p>
+          <p class="text-xs text-slate-400">Choose where you would like to start trading on AgriSmart.</p>
         </div>
       </div>
 
@@ -163,19 +225,16 @@
               <div class="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 group-hover:scale-105 transition">
                 <i data-lucide="store" class="w-6 h-6"></i>
               </div>
-              <span class="text-[10px] uppercase font-bold px-2.5 py-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/80">Page 1</span>
+              <span class="text-[10px] uppercase font-bold px-2.5 py-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/80">Crops</span>
             </div>
             <h3 class="text-lg font-bold text-white mt-4">Produce Marketplace</h3>
             <p class="text-xs text-slate-400 mt-2 leading-relaxed">
-              Real-time directory of farmer harvest batches. Filter by crop category (Grains, Oilseeds, Vegetables, Fruits), certified organic status, and location.
+              Browse live farmer harvest batches. Filter by crop category, certified organic status, quality grade, and GPS distance.
             </p>
           </div>
           <div class="mt-6 pt-4 border-t border-slate-800 flex items-center gap-2">
             <a href="marketplace.html" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs text-center transition flex items-center justify-center gap-1.5 shadow">
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Open Marketplace
-            </a>
-            <a href="index.html?tab=marketplace" class="py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 transition">
-              In App
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i> Open Marketplace
             </a>
           </div>
         </div>
@@ -185,21 +244,18 @@
           <div>
             <div class="flex items-center justify-between">
               <div class="p-3 rounded-xl bg-amber-500/10 text-amber-400 group-hover:scale-105 transition">
-                <i data-lucide="zap" class="w-6 h-6"></i>
+                <i data-lucide="handshake" class="w-6 h-6"></i>
               </div>
-              <span class="text-[10px] uppercase font-bold px-2.5 py-1 rounded bg-amber-950 text-amber-300 border border-amber-800/80">Page 2</span>
+              <span class="text-[10px] uppercase font-bold px-2.5 py-1 rounded bg-amber-950 text-amber-300 border border-amber-800/80">Matching</span>
             </div>
-            <h3 class="text-lg font-bold text-white mt-4">Smart Buyer Matchmaker</h3>
+            <h3 class="text-lg font-bold text-white mt-4">Smart Buyer Matching</h3>
             <p class="text-xs text-slate-400 mt-2 leading-relaxed">
-              5-variable scoring engine matching produce with food processors, supermarkets, and aggregators using taxonomy, price, distance, grade, and volume.
+              Match harvest produce with food processors, supermarkets, and aggregators by price, delivery distance, grade, and volume.
             </p>
           </div>
           <div class="mt-6 pt-4 border-t border-slate-800 flex items-center gap-2">
             <a href="matching.html" class="flex-1 py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs text-center transition flex items-center justify-center gap-1.5 shadow">
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Open Matchmaker
-            </a>
-            <a href="index.html?tab=matchmaker" class="py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 transition">
-              In App
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i> Open Buyer Matches
             </a>
           </div>
         </div>
@@ -211,19 +267,16 @@
               <div class="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 group-hover:scale-105 transition">
                 <i data-lucide="trending-up" class="w-6 h-6"></i>
               </div>
-              <span class="text-[10px] uppercase font-bold px-2.5 py-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/80">Page 3</span>
+              <span class="text-[10px] uppercase font-bold px-2.5 py-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/80">Prices</span>
             </div>
-            <h3 class="text-lg font-bold text-white mt-4">Price Intelligence & 30-Day Forecast</h3>
+            <h3 class="text-lg font-bold text-white mt-4">Market Price Trends</h3>
             <p class="text-xs text-slate-400 mt-2 leading-relaxed">
-              Interactive 90-day live market price analytics, statistical confidence intervals, and automated market sentiment advisory for optimal inventory selling times.
+              Track 90-day live commodity price charts and 30-day market projections to plan the best time to sell or buy.
             </p>
           </div>
           <div class="mt-6 pt-4 border-t border-slate-800 flex items-center gap-2">
             <a href="prices.html" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs text-center transition flex items-center justify-center gap-1.5 shadow">
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Open Price Analytics
-            </a>
-            <a href="index.html?tab=pricing" class="py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 transition">
-              In App
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i> Open Price Trends
             </a>
           </div>
         </div>
@@ -235,19 +288,16 @@
               <div class="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 group-hover:scale-105 transition">
                 <i data-lucide="tractor" class="w-6 h-6"></i>
               </div>
-              <span class="text-[10px] uppercase font-bold px-2.5 py-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/80">Page 4</span>
+              <span class="text-[10px] uppercase font-bold px-2.5 py-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/80">Farmers</span>
             </div>
             <h3 class="text-lg font-bold text-white mt-4">Farmer Listing Portal</h3>
             <p class="text-xs text-slate-400 mt-2 leading-relaxed">
-              Publish new produce supply with GPS geolocation coordinates, quality grade inspection, certified organic badges, and instant AI Fair-Price recommendations.
+              Publish produce batches with GPS location, quality grade, organic badges, and Fair-Price Market Guide valuation.
             </p>
           </div>
           <div class="mt-6 pt-4 border-t border-slate-800 flex items-center gap-2">
             <a href="farmer.html" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs text-center transition flex items-center justify-center gap-1.5 shadow">
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Open Farmer Portal
-            </a>
-            <a href="index.html?tab=farmer" class="py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 transition">
-              In App
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i> Open Farmer Portal
             </a>
           </div>
         </div>
@@ -259,19 +309,16 @@
               <div class="p-3 rounded-xl bg-amber-500/10 text-amber-400 group-hover:scale-105 transition">
                 <i data-lucide="building-2" class="w-6 h-6"></i>
               </div>
-              <span class="text-[10px] uppercase font-bold px-2.5 py-1 rounded bg-amber-950 text-amber-300 border border-amber-800/80">Page 5</span>
+              <span class="text-[10px] uppercase font-bold px-2.5 py-1 rounded bg-amber-950 text-amber-300 border border-amber-800/80">Buyers</span>
             </div>
-            <h3 class="text-lg font-bold text-white mt-4">Enterprise Buyer Tender</h3>
+            <h3 class="text-lg font-bold text-white mt-4">Buyer Procurement Tender</h3>
             <p class="text-xs text-slate-400 mt-2 leading-relaxed">
-              Procurement portal for commercial enterprise buyers to issue multi-ton supply tenders, max budget thresholds, and quality specifications.
+              Post bulk purchase requirements with your budget ceiling, quality specifications, and preferred delivery radius.
             </p>
           </div>
           <div class="mt-6 pt-4 border-t border-slate-800 flex items-center gap-2">
             <a href="buyer.html" class="flex-1 py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs text-center transition flex items-center justify-center gap-1.5 shadow">
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Open Buyer Portal
-            </a>
-            <a href="index.html?tab=buyer" class="py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 transition">
-              In App
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i> Open Buyer Portal
             </a>
           </div>
         </div>
@@ -281,51 +328,54 @@
           <div>
             <div class="flex items-center justify-between">
               <div class="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 group-hover:scale-105 transition">
-                <i data-lucide="handshake" class="w-6 h-6"></i>
+                <i data-lucide="file-check-2" class="w-6 h-6"></i>
               </div>
-              <span class="text-[10px] uppercase font-bold px-2.5 py-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/80">Page 6</span>
+              <span class="text-[10px] uppercase font-bold px-2.5 py-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/80">Orders</span>
             </div>
-            <h3 class="text-lg font-bold text-white mt-4">Trade Contracts & Escrow Ledger</h3>
+            <h3 class="text-lg font-bold text-white mt-4">Trade Contracts &amp; Orders</h3>
             <p class="text-xs text-slate-400 mt-2 leading-relaxed">
-              Immutable ledger of binding trade contracts binding producers and institutional buyers. Track agreed quantities, pricing, freight distance, and escrow settlement.
+              Track active produce and livestock orders, agreed rates, transit distances, and delivery status updates.
             </p>
           </div>
           <div class="mt-6 pt-4 border-t border-slate-800 flex items-center gap-2">
             <a href="orders.html" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs text-center transition flex items-center justify-center gap-1.5 shadow">
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Open Contracts
-            </a>
-            <a href="index.html?tab=orders" class="py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 transition">
-              In App
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i> Open Contracts
             </a>
           </div>
         </div>
 
-      </div>
-    </div>
+        <!-- Module 7: Livestock Trading -->
+        <div class="p-6 rounded-2xl bg-slate-900/80 border border-amber-800/40 hover:border-amber-500/60 transition group flex flex-col justify-between md:col-span-2 lg:col-span-3">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-start gap-4">
+              <div class="p-3 rounded-xl bg-amber-500/10 text-amber-400 group-hover:scale-105 transition shrink-0">
+                <i data-lucide="paw-print" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-lg font-bold text-white">Livestock Trading Marketplace (KSh)</h3>
+                  <span class="text-[10px] uppercase font-bold px-2.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800/80">Cattle &bull; Goats &bull; Sheep &bull; Poultry</span>
+                </div>
+                <p class="text-xs text-slate-400 mt-1 leading-relaxed max-w-3xl">
+                  Trade cattle, goats, sheep, poultry, and other farm animals directly with Kenyan farmers and ranches. Priced in Kenyan Shillings (KSh) with breed, age, weight, vaccination details, photos, GPS distance, direct chat, and instant orders.
+                </p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <a href="livestock.html" class="py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs text-center transition flex items-center justify-center gap-1.5 shadow">
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i> Open Livestock Market
+              </a>
+            </div>
+          </div>
+        </div>
 
-    <!-- Live Database Connection Status -->
-    <div class="p-6 rounded-2xl bg-slate-900/80 border border-emerald-900/40">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h3 class="text-base font-bold text-white flex items-center gap-2">
-            <i data-lucide="server" class="w-4 h-4 text-emerald-400"></i>
-            Backend Server & XAMPP Database Connection
-          </h3>
-          <p class="text-xs text-slate-400 mt-1">Status check communicating with local Flask REST service at <code class="text-emerald-400">http://127.0.0.1:5000</code></p>
-        </div>
-        <div id="dbStatusBadge">
-          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-xs font-bold">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            Checking connection...
-          </span>
-        </div>
       </div>
     </div>
 
   </main>
 
   <footer class="border-t border-emerald-900/40 bg-slate-950 py-6 text-center text-xs text-slate-500">
-    <p>AgriSmart Marketplace — Built with Flask, HTML, CSS, JavaScript, and XAMPP MySQL</p>
+    <p>AgriSmart Marketplace — Direct Agricultural &amp; Livestock Trading Platform &copy; 2026</p>
   </footer>
 
   <script>
@@ -333,7 +383,7 @@
 
     const API_BASE = (() => {
       if (window.location.protocol === "http:" || window.location.protocol === "https:") {
-        if (window.location.port === "5000" || window.location.port === "8000") return "";
+        if (window.location.port === "5000" || window.location.port === "8000" || window.location.port === "") return "";
       }
       return "http://127.0.0.1:5000";
     })();
@@ -343,20 +393,19 @@
       try {
         const res = await fetch(`${API_BASE}/api/system/status`);
         if (res.ok) {
-          const d = await res.json();
-          badge.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 text-xs font-bold"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> ${d.database_description} (Online)</span>`;
+          badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Marketplace Online`;
         } else {
-          badge.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/50 text-xs font-bold">Offline</span>`;
+          badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400"></span> Offline`;
         }
       } catch (e) {
-        badge.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/50 text-xs font-bold">Flask Server Starting...</span>`;
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> Connecting...`;
       }
     }
 
     async function loadPortalStats() {
       let token = "";
       try {
-        const saved = JSON.parse(localStorage.getItem("agri_current_user") || "null");
+        const saved = JSON.parse(sessionStorage.getItem("agri_current_user") || "null");
         token = saved?.token || "";
       } catch (_) {}
       if (!token) {

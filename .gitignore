@@ -22,3 +22,19 @@ Thumbs.db
 # Optional Windows Service Binaries
 WinSW.exe
 nssm/
+
+# Environment configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Uploaded runtime files and local data
+static/uploads/*
+!static/uploads/.gitkeep
+
+# Local editor settings & backup archives
+.vscode/
+*.zip
+zip lo

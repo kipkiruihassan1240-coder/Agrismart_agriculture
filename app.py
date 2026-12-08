@@ -8,12 +8,25 @@ AgriSmart Marketplace — Complete Flask Backend
 - Works 100% without Antigravity open
 """
 
-import os, re, sys, socket, time, subprocess, uuid, hmac, hashlib, secrets
+import os, re, sys, socket, time, subprocess, uuid, hmac, hashlib, secrets, smtplib, json, urllib.request
+from email.message import EmailMessage
+from email.utils import formataddr, parseaddr
 from functools import wraps
-from datetime import datetime
+from datetime import datetime, timedelta
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from PIL import Image
+from io import BytesIO
 from flask import Flask, request, jsonify, send_from_directory, Response
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
+
 
 import database, price_engine, matching_engine, seed_data
 
@@ -33,13 +46,56 @@ ALLOWED_EXT = {"jpg", "jpeg", "png", "gif", "webp"}
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 app = Flask(__name__, static_folder=STATIC_DIR)
-app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB upload cap
-CORS(app, resources={r"/*": {"origins": "*"}})
+APP_ENV = os.getenv("APP_ENV", "development").lower()
+IS_PRODUCTION = APP_ENV == "production"
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # 5 MB upload cap
+
+# A stable secret is required for token signing. Production must set it explicitly.
+_AUTH_SECRET = os.getenv("AGRI_SECRET_KEY", "").strip()
+if not _AUTH_SECRET:
+    if IS_PRODUCTION:
+        raise RuntimeError("AGRI_SECRET_KEY must be set in production.")
+    _secret_file = os.path.join(BASE_DIR, ".auth_secret")
+    if os.path.exists(_secret_file):
+        with open(_secret_file, "r", encoding="utf-8") as _sf:
+            _AUTH_SECRET = _sf.read().strip()
+    if not _AUTH_SECRET:
+        _AUTH_SECRET = secrets.token_urlsafe(48)
+        with open(_secret_file, "w", encoding="utf-8") as _sf:
+            _sf.write(_AUTH_SECRET)
+        try:
+            os.chmod(_secret_file, 0o600)
+        except OSError:
+            pass
+
+_default_origins = "http://127.0.0.1:5000,http://localhost:5000"
+_allowed_origins = [x.strip() for x in os.getenv("CORS_ORIGINS", _default_origins).split(",") if x.strip()]
+CORS(app, resources={r"/api/*": {"origins": _allowed_origins}},
+     supports_credentials=False, allow_headers=["Content-Type", "Authorization"],
+     methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"])
+
+limiter = Limiter(get_remote_address, app=app, default_limits=[],
+                  storage_uri=os.getenv("RATELIMIT_STORAGE_URI", "memory://"))
+
+
+
+@app.after_request
+def add_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)")
+    if IS_PRODUCTION:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
 
 @app.errorhandler(413)
 def request_entity_too_large(_err):
-    return jsonify({"detail": "Uploaded file is too large (max 10 MB)."}), 413
+    return jsonify({"detail": "Uploaded file is too large (max 5 MB)."}), 413
 
+@app.errorhandler(429)
+def rate_limit_exceeded(_err):
+    return jsonify({"detail": "Too many requests. Please wait a few minutes and try again."}), 429
 # ── Helper: get local WiFi IP ─────────────────────────────────────────────
 def get_local_ip():
     try:
@@ -74,11 +130,15 @@ def ensure_mysql_running():
     except Exception as e:
         print(f"[DB] Could not start MySQL: {e}")
 
-ensure_mysql_running()
+if not IS_PRODUCTION and os.getenv("AUTO_START_XAMPP", "true").lower() == "true":
+    ensure_mysql_running()
 
-# ── Init database & seed demo data ────────────────────────────────────────
-database.init_db()
-seed_data.seed_database_if_empty()
+# Local development can initialize schema and demo data. Production database
+# schema must be provisioned deliberately; demo accounts/data are never seeded.
+if os.getenv("DB_AUTO_INIT", "true" if not IS_PRODUCTION else "false").lower() == "true":
+    database.init_db()
+if not IS_PRODUCTION and os.getenv("SEED_DEMO_DATA", "true").lower() == "true":
+    seed_data.seed_database_if_empty()
 
 # ==========================================================================
 #  STATIC FILE ROUTES
@@ -99,6 +159,10 @@ def index_page():
 @app.route("/marketplace")
 def marketplace():
     return send_from_directory(STATIC_DIR, "marketplace.html")
+
+@app.route("/livestock")
+def livestock_page():
+    return send_from_directory(STATIC_DIR, "livestock.html")
 
 @app.route("/prices")
 def prices():
@@ -124,9 +188,13 @@ def orders_page():
 def favicon():
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
-        '<rect width="64" height="64" rx="14" fill="#059669"/>'
-        '<path d="M32 14c-8 4-14 12-14 22 0 7 5 13 14 14 9-1 14-7 14-14 0-10-6-18-14-22z" fill="#d1fae5"/>'
-        '<path d="M32 22v26" stroke="#065f46" stroke-width="3" stroke-linecap="round"/>'
+        '<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">'
+        '<stop offset="0%" stop-color="#064e3b"/><stop offset="100%" stop-color="#022c22"/>'
+        '</linearGradient></defs>'
+        '<rect width="64" height="64" rx="16" fill="url(#bg)"/>'
+        '<path d="M20 26a15 15 0 0 1 25-4" fill="none" stroke="#fbbf24" stroke-width="4" stroke-linecap="round"/>'
+        '<path d="M18 33c7-2 15 3 16 14-9 0-16-6-16-14z" fill="#34d399"/>'
+        '<path d="M35 47c1-9 6-16 13-20-1 8-5 15-13 20z" fill="#f59e0b"/>'
         '</svg>'
     )
     return Response(svg, mimetype="image/svg+xml")
@@ -150,12 +218,27 @@ def upload_photo():
     f = request.files["file"]
     if not f or f.filename == "":
         return jsonify({"detail": "No file selected"}), 400
-    ext = f.filename.rsplit(".", 1)[-1].lower() if "." in f.filename else ""
+    safe_name = secure_filename(f.filename)
+    ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else ""
     if ext not in ALLOWED_EXT:
-        return jsonify({"detail": f"File type '.{ext}' not allowed. Use JPG, PNG, WebP or GIF."}), 400
+        return jsonify({"detail": "Only JPG, PNG, WebP and GIF images are allowed."}), 400
+    raw = f.stream.read(5 * 1024 * 1024 + 1)
+    if len(raw) > 5 * 1024 * 1024:
+        return jsonify({"detail": "Image exceeds the 5 MB upload limit."}), 413
+    try:
+        img = Image.open(BytesIO(raw))
+        fmt = (img.format or "").lower()
+        if fmt not in {"jpeg", "png", "webp", "gif"}:
+            raise ValueError("Unsupported image content")
+        img.verify()
+        if (ext in {"jpg", "jpeg"} and fmt != "jpeg") or (ext == "png" and fmt != "png") or (ext == "webp" and fmt != "webp") or (ext == "gif" and fmt != "gif"):
+            raise ValueError("File extension does not match image content")
+    except Exception:
+        return jsonify({"detail": "The uploaded file is not a valid image or its extension does not match its content."}), 400
     fname = f"{uuid.uuid4().hex}.{ext}"
     save_path = os.path.join(UPLOAD_DIR, fname)
-    f.save(save_path)
+    with open(save_path, "wb") as out:
+        out.write(raw)
     url = f"/static/uploads/{fname}"
     return jsonify({"url": url, "filename": fname}), 200
 
@@ -202,37 +285,29 @@ def network_info():
 #  AUTHENTICATION & SIGNED SESSION TOKENS
 # ==========================================================================
 
-_SECRET_FILE = os.path.join(BASE_DIR, ".auth_secret")
-if os.path.exists(_SECRET_FILE):
-    with open(_SECRET_FILE, "r", encoding="utf-8") as _sf:
-        _AUTH_SECRET = _sf.read().strip()
-else:
-    _AUTH_SECRET = secrets.token_hex(32)
-    with open(_SECRET_FILE, "w", encoding="utf-8") as _sf:
-        _sf.write(_AUTH_SECRET)
+TOKEN_SALT = "agrismart-access-v2"
+TOKEN_MAX_AGE = int(os.getenv("TOKEN_MAX_AGE_SECONDS", "43200"))  # 12 hours
+_token_serializer = URLSafeTimedSerializer(_AUTH_SECRET, salt=TOKEN_SALT)
 
 def create_auth_token(user):
-    payload = f"{user['id']}:{user['username']}:{user['role']}"
-    sig = hmac.new(_AUTH_SECRET.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
-    return f"agri_{user['id']}_{user['role']}_{sig}"
+    return _token_serializer.dumps({
+        "id": int(user["id"]),
+        "username": str(user["username"]),
+        "role": str(user["role"]),
+    })
 
 def verify_auth_token(token):
-    if not token or not token.startswith("agri_"):
+    if not token:
         return None
-    parts = token.split("_", 3)
-    if len(parts) != 4:
-        return None
-    _, uid_str, _role, sig = parts
     try:
-        uid = int(uid_str)
-    except ValueError:
+        payload = _token_serializer.loads(token, max_age=TOKEN_MAX_AGE)
+    except (BadSignature, SignatureExpired, TypeError):
         return None
-    user = database.get_user_by_id(uid)
+    user = database.get_user_by_id(payload.get("id"))
     if not user:
         return None
-    payload = f"{user['id']}:{user['username']}:{user['role']}"
-    expected = hmac.new(_AUTH_SECRET.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
-    if not hmac.compare_digest(sig, expected):
+    if (user.get("username") != payload.get("username")
+            or user.get("role") != payload.get("role")):
         return None
     return user
 
@@ -258,20 +333,271 @@ def require_auth(fn):
         return fn(*args, **kwargs)
     return wrapper
 
+def validate_email_input(raw, required=True):
+    s = str(raw or "").strip().lower()
+    if not s:
+        return "A Gmail address is required." if required else None
+    if len(s) > 100:
+        return "Email address must not exceed 100 characters."
+    if not re.fullmatch(r"[A-Za-z0-9._%+\-]+@gmail\.com", s, flags=re.IGNORECASE):
+        return "Please enter a valid Gmail address ending exactly with @gmail.com."
+    return None
+
 def validate_phone_input(raw, required=False):
     s = str(raw or "").strip()
     if not s:
         return "Phone number is required." if required else None
-    if re.search(r"[A-Za-z]", s):
-        return "Phone number must not include letters."
-    if re.search(r"[^\d\s+\-()]", s):
-        return "Phone number contains invalid characters. Use digits only (e.g. 0712345678 or +254712345678)."
-    digits = re.sub(r"\D", "", s)
-    if len(digits) < 9 or len(digits) > 15:
-        return "Phone number must be between 9 and 15 digits."
+    if not re.fullmatch(r"(?:07|01)\d{8}", s):
+        return "Enter a valid Kenyan mobile number: exactly 10 digits starting with 07 or 01. Do not use spaces, +254, or letters."
     return None
 
+def _mask_email(email):
+    s = str(email or "").strip()
+    if "@" not in s:
+        return "***"
+    local, domain = s.split("@", 1)
+    vis = local[:2] if len(local) > 2 else local[:1]
+    return f"{vis}***@{domain}"
+
+def _mask_phone(phone):
+    s = str(phone or "").strip()
+    if len(s) <= 5:
+        return "***"
+    return f"{s[:5]}***{s[-3:]}"
+
+def _hash_reset_code(user_id, code):
+    msg = f"{int(user_id)}:{str(code).strip()}".encode("utf-8")
+    return hmac.new(_AUTH_SECRET.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+def _send_smtp_email(subject, to_email, text_body):
+    """Send an email via configured SMTP (tries configured port, then SSL 465 fallback)."""
+    smtp_host = os.getenv("SMTP_HOST", "").strip()
+    smtp_user = os.getenv("SMTP_USER", "").strip()
+    smtp_pass = os.getenv("SMTP_PASSWORD", "").strip()
+    smtp_from = os.getenv("SMTP_FROM", smtp_user or "no-reply@agrismart.local").strip()
+    smtp_port = int(os.getenv("SMTP_PORT", "587") or 587)
+    if not (smtp_host and smtp_user and smtp_pass):
+        return False
+
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    parsed_name, parsed_addr = parseaddr(smtp_from)
+    sender_name = os.getenv("SMTP_FROM_NAME", parsed_name or "AgriSmart").strip()
+    msg["From"] = formataddr((sender_name, parsed_addr or smtp_from))
+    msg["To"] = to_email
+    msg.set_content(text_body)
+
+    try:
+        if smtp_port == 465:
+            with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=10) as server:
+                server.login(smtp_user, smtp_pass)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
+                server.starttls()
+                server.login(smtp_user, smtp_pass)
+                server.send_message(msg)
+        return True
+    except Exception as first_err:
+        if smtp_port != 465:
+            try:
+                with smtplib.SMTP_SSL(smtp_host, 465, timeout=10) as server:
+                    server.login(smtp_user, smtp_pass)
+                    server.send_message(msg)
+                return True
+            except Exception:
+                pass
+        raise first_err
+
+def _deliver_reset_code(user, channel, destination, code):
+    """Send 6-digit password reset code via configured SMTP/SMS gateway, or local dev preview."""
+    subject = "AgriSmart Password Reset Verification Code"
+    text_body = (
+        f"Hello {user.get('full_name') or user.get('username')},\n\n"
+        f"Your AgriSmart password verification code is: {code}\n"
+        f"This code expires in 10 minutes. If you did not request this, ignore this message.\n"
+    )
+    smtp_warning = None
+    if channel == "email":
+        try:
+            if _send_smtp_email(subject, destination, text_body):
+                return {"delivery_mode": "email"}
+        except Exception as exc:
+            if IS_PRODUCTION:
+                raise
+            smtp_warning = f"SMTP email delivery failed ({type(exc).__name__}). Using local verification preview."
+            print(f"[AUTH-OTP] {smtp_warning} Details: {exc}")
+    elif channel == "phone":
+        sms_webhook = os.getenv("SMS_WEBHOOK_URL", "").strip()
+        sms_token = os.getenv("SMS_WEBHOOK_TOKEN", "").strip()
+        if sms_webhook:
+            headers = {"Content-Type": "application/json"}
+            if sms_token:
+                headers["Authorization"] = f"Bearer {sms_token}"
+            payload = json.dumps({"to": destination, "message": text_body, "code": code}).encode("utf-8")
+            req = urllib.request.Request(sms_webhook, data=payload, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if resp.status >= 400:
+                    raise RuntimeError(f"SMS gateway returned HTTP {resp.status}")
+            return {"delivery_mode": "sms"}
+
+    if IS_PRODUCTION:
+        raise RuntimeError(f"Password reset {channel} delivery service is not configured.")
+
+    print(f"[AUTH-OTP] Verification code for '{user.get('username')}' via {channel} ({destination}): {code}")
+    out = {"delivery_mode": "local_preview", "dev_code": code}
+    if smtp_warning:
+        out["smtp_warning"] = smtp_warning
+    return out
+
+
+def _deliver_email_verification_code(user, destination, code):
+    """Deliver a Gmail ownership code through configured SMTP, with dev preview fallback."""
+    subject = "Verify your AgriSmart email address"
+    body = (
+        f"Hello {user.get('full_name') or user.get('username')},\n\n"
+        f"Your AgriSmart email verification code is: {code}\n"
+        "This code expires in 10 minutes and can be used once.\n"
+        "If you did not create this account, you can ignore this email.\n"
+    )
+    smtp_warning = None
+    try:
+        if _send_smtp_email(subject, destination, body):
+            return {"delivery_mode": "email"}
+    except Exception as exc:
+        if IS_PRODUCTION:
+            raise
+        smtp_warning = (
+            "Email server could not send to your inbox (check SMTP_PASSWORD in .env — Gmail requires a 16-character App Password). "
+            "Use the 6-digit code shown below to verify your account."
+        )
+        print(f"[AUTH-VERIFY] SMTP failed ({exc}); falling back to local preview for {destination}: {code}")
+
+    if IS_PRODUCTION:
+        raise RuntimeError("Email verification SMTP service is not configured.")
+
+    print(f"[AUTH-VERIFY] Code for '{user.get('username')}' sent to {destination}: {code}")
+    out = {"delivery_mode": "local_preview", "dev_code": code}
+    if smtp_warning:
+        out["smtp_warning"] = smtp_warning
+    return out
+
+
+def _issue_email_verification_code(user, enforce_limits=False):
+    destination = str(user.get("email") or "").strip().lower()
+    if not destination:
+        return None, (jsonify({"detail": "This account has no email address to verify."}), 400)
+
+    if enforce_limits:
+        status = database.email_verification_resend_status(user["id"])
+        if int(status.get("total") or 0) >= 4:
+            return None, (jsonify({"detail": "You have reached the email-code limit. Try again after one hour."}), 429)
+        latest = status.get("latest")
+        if latest:
+            try:
+                last_sent = datetime.strptime(str(latest), "%Y-%m-%d %H:%M:%S")
+                if datetime.now() - last_sent < timedelta(seconds=60):
+                    return None, (jsonify({"detail": "Please wait at least 60 seconds before requesting another code."}), 429)
+            except ValueError:
+                pass
+
+    code = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = (datetime.now() + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
+    code_hash = _hash_reset_code(user["id"], code)
+    code_id = database.create_email_verification_code(user["id"], destination, code_hash, expires_at)
+    try:
+        delivery = _deliver_email_verification_code(user, destination, code)
+    except Exception as exc:
+        database.delete_email_verification_code(code_id)
+        print(f"[AUTH-VERIFY] Email delivery failed: {exc}")
+        return None, (jsonify({"detail": "Could not send the verification email. Check SMTP settings and try again."}), 503)
+
+    result = {
+        "ok": True,
+        "verification_required": True,
+        "email_masked": _mask_email(destination),
+        "expires_in_minutes": 10,
+        "delivery_mode": delivery.get("delivery_mode", "email"),
+        "message": f"A 6-digit verification code was sent to {_mask_email(destination)}."
+    }
+    if not IS_PRODUCTION and delivery.get("dev_code"):
+        result["dev_code"] = delivery["dev_code"]
+    if not IS_PRODUCTION and delivery.get("smtp_warning"):
+        result["smtp_warning"] = delivery["smtp_warning"]
+    return result, None
+
+
+@app.route("/api/auth/verify-email", methods=["POST"])
+@limiter.limit("10 per 15 minutes")
+def auth_verify_email():
+    data = request.get_json(force=True, silent=True) or {}
+    email = str(data.get("email", "")).strip().lower()
+    code = re.sub(r"\D", "", str(data.get("code", "")).strip())
+    email_err = validate_email_input(email, required=True)
+    if email_err:
+        return jsonify({"detail": email_err}), 400
+    if not re.fullmatch(r"\d{6}", code):
+        return jsonify({"detail": "Enter the 6-digit code sent to your Gmail address."}), 400
+
+    user = database.get_user_by_email(email)
+    if not user:
+        return jsonify({"detail": "Invalid email or verification code."}), 400
+    if int(user.get("email_verified", 1) or 0) == 1:
+        return jsonify({"detail": "This email address is already verified. Please sign in normally."}), 400
+
+    rec = database.get_latest_active_reset_code(user["id"], channel="verify_email")
+    if not rec:
+        return jsonify({"detail": "No active code found. Please request a new verification code."}), 400
+    try:
+        expires_dt = datetime.strptime(rec["expires_at"], "%Y-%m-%d %H:%M:%S")
+    except (ValueError, TypeError):
+        expires_dt = datetime.min
+    if datetime.now() > expires_dt:
+        database.mark_reset_code_used(rec["id"])
+        return jsonify({"detail": "This code has expired. Please request a new one."}), 400
+    attempts = int(rec.get("attempts") or 0)
+    if attempts >= 5:
+        database.mark_reset_code_used(rec["id"])
+        return jsonify({"detail": "Too many incorrect attempts. Request a new code."}), 400
+
+    expected_hash = _hash_reset_code(user["id"], code)
+    if not hmac.compare_digest(str(rec["code_hash"]), expected_hash):
+        database.increment_reset_code_attempts(rec["id"])
+        remaining = max(0, 4 - attempts)
+        if remaining == 0:
+            database.mark_reset_code_used(rec["id"])
+            return jsonify({"detail": "Code invalidated after too many incorrect attempts. Request a new one."}), 400
+        return jsonify({"detail": f"Incorrect code. {remaining} attempt(s) remaining."}), 400
+
+    database.mark_reset_code_used(rec["id"])
+    verified_user = database.set_user_email_verified(user["id"], True)
+    resp = dict(verified_user)
+    resp.pop("password_hash", None)
+    resp["token"] = create_auth_token(verified_user)
+    return jsonify(resp), 200
+
+
+@app.route("/api/auth/resend-verification", methods=["POST"])
+@limiter.limit("6 per hour")
+def auth_resend_email_verification():
+    data = request.get_json(force=True, silent=True) or {}
+    email = str(data.get("email", "")).strip().lower()
+    email_err = validate_email_input(email, required=True)
+    if email_err:
+        return jsonify({"detail": email_err}), 400
+    user = database.get_user_by_email(email)
+    if not user:
+        return jsonify({"ok": True, "message": "If the account exists and needs verification, a code will be sent."}), 200
+    if int(user.get("email_verified", 1) or 0) == 1:
+        return jsonify({"ok": True, "already_verified": True, "message": "This email address is already verified."}), 200
+    payload, err = _issue_email_verification_code(user, enforce_limits=True)
+    if err:
+        return err
+    return jsonify(payload), 200
+
+
 @app.route("/api/auth/register", methods=["POST"])
+@limiter.limit("20 per hour" if not IS_PRODUCTION else "5 per hour")
 def auth_register():
     data = request.get_json(force=True, silent=True) or {}
     username    = str(data.get("username",    "")).strip()
@@ -281,32 +607,59 @@ def auth_register():
     entity_name = str(data.get("entity_name", "")).strip()
     location    = str(data.get("location_name","")).strip()
     phone_raw   = str(data.get("phone",       "")).strip()
+    email_raw   = str(data.get("email",       "")).strip().lower()
 
     if not username or not password or not full_name:
         return jsonify({"detail": "username, password, and full_name are required."}), 400
-    if len(password) < 4:
-        return jsonify({"detail": "Password must be at least 4 characters."}), 400
-    phone_err = validate_phone_input(phone_raw, required=False)
+    if len(password) < 10:
+        return jsonify({"detail": "Password must be at least 10 characters."}), 400
+    if len(password) > 128:
+        return jsonify({"detail": "Password must not exceed 128 characters."}), 400
+    email_err = validate_email_input(email_raw, required=True)
+    if email_err:
+        return jsonify({"detail": email_err}), 400
+    phone_err = validate_phone_input(phone_raw, required=True)
     if phone_err:
         return jsonify({"detail": phone_err}), 400
     if role not in ("farmer", "buyer"):
         role = "farmer"
 
-    if database.get_user_by_username(username):
-        return jsonify({"detail": f"Username '{username}' already taken."}), 400
+    norm_phone = database.normalize_phone(phone_raw)
+    existing_user = database.get_user_by_username(username)
+    if existing_user:
+        if int(existing_user.get("email_verified", 1) or 0) == 0:
+            database.delete_unverified_user(existing_user["id"])
+        else:
+            return jsonify({"detail": f"Username '{username}' already taken."}), 400
+
+    existing_email = database.get_user_by_email(email_raw)
+    if existing_email:
+        if int(existing_email.get("email_verified", 1) or 0) == 0:
+            database.delete_unverified_user(existing_email["id"])
+        else:
+            return jsonify({"detail": "An account with this email address already exists. Sign in or use Reset / Change if you forgot your password."}), 400
+
+    existing_phone = database.get_user_by_phone(norm_phone)
+    if existing_phone:
+        if int(existing_phone.get("email_verified", 1) or 0) == 0:
+            database.delete_unverified_user(existing_phone["id"])
+        else:
+            return jsonify({"detail": "An account with this phone number already exists."}), 400
 
     user = database.create_user(
         username=username, password=password, full_name=full_name,
         role=role, entity_name=entity_name, location_name=location,
-        phone=database.normalize_phone(phone_raw),
-        email=data.get("email", "")
+        phone=norm_phone,
+        email=email_raw
     )
-    resp = dict(user)
-    resp.pop("password_hash", None)
-    resp["token"] = create_auth_token(user)
-    return jsonify(resp), 201
+    payload, err = _issue_email_verification_code(user, enforce_limits=False)
+    if err:
+        database.delete_unverified_user(user["id"])
+        return err
+    return jsonify(payload), 202
 
 @app.route("/api/auth/login", methods=["POST"])
+@limiter.limit("10 per 15 minutes")
 def auth_login():
     data     = request.get_json(force=True, silent=True) or {}
     username = str(data.get("username", "")).strip()
@@ -319,9 +672,20 @@ def auth_login():
 
     user = database.get_user_by_username(username)
     if not user:
-        return jsonify({"detail": f"User '{username}' not found. Please register first."}), 404
+        return jsonify({"detail": "Invalid username or password."}), 401
     if not database.verify_password(password, user["password_hash"]):
-        return jsonify({"detail": "Incorrect password."}), 401
+        return jsonify({"detail": "Invalid username or password."}), 401
+    if int(user.get("email_verified", 1) or 0) != 1:
+        return jsonify({
+            "detail": "Please verify your Gmail address before signing in. A new code can be requested.",
+            "verification_required": True,
+            "email": user.get("email", "")
+        }), 403
+
+    # Upgrade legacy unsalted SHA-256 hashes after a successful login.
+    if not str(user.get("password_hash", "")).startswith(("pbkdf2:", "scrypt:")):
+        database.update_user_password_hash(user["id"], database.hash_password(password))
+        user["password_hash"] = database.hash_password(password)
 
     resp = dict(user)
     resp.pop("password_hash", None)
@@ -335,6 +699,174 @@ def auth_me():
     resp.pop("password_hash", None)
     resp["token"] = _extract_token()
     return jsonify(resp), 200
+
+@app.route("/api/auth/me/contact", methods=["PUT"])
+@require_auth
+def auth_update_contact():
+    data = request.get_json(force=True, silent=True) or {}
+    email_raw = str(data.get("email", "")).strip().lower()
+    phone_raw = str(data.get("phone", "")).strip()
+
+    email_err = validate_email_input(email_raw, required=True)
+    if email_err:
+        return jsonify({"detail": email_err}), 400
+    phone_err = validate_phone_input(phone_raw, required=True)
+    if phone_err:
+        return jsonify({"detail": phone_err}), 400
+
+    norm_phone = database.normalize_phone(phone_raw)
+    uid = int(request.current_user["id"])
+    existing_email = database.get_user_by_email(email_raw)
+    if existing_email and int(existing_email["id"]) != uid:
+        return jsonify({"detail": "That email address is already linked to another account."}), 400
+    existing_phone = database.get_user_by_phone(norm_phone)
+    if existing_phone and int(existing_phone["id"]) != uid:
+        return jsonify({"detail": "That phone number is already linked to another account."}), 400
+
+    updated = database.update_user_contact(uid, email=email_raw, phone=norm_phone)
+    resp = dict(updated)
+    resp.pop("password_hash", None)
+    resp["token"] = _extract_token()
+    return jsonify(resp), 200
+
+def _issue_reset_code_for_user(user, channel):
+    if channel not in ("email", "phone"):
+        channel = "email"
+    dest = str(user.get("email", "") if channel == "email" else user.get("phone", "")).strip()
+    if not dest:
+        other = "phone" if channel == "email" else "email"
+        other_dest = str(user.get("phone", "") if other == "phone" else user.get("email", "")).strip()
+        if other_dest:
+            return None, (jsonify({
+                "detail": f"No {channel} is registered on this account. Please select '{other}' instead."
+            }), 400)
+        return None, (jsonify({
+            "detail": "No verified email or phone number is registered on this account."
+        }), 400)
+
+    code = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = (datetime.now() + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
+    code_hash = _hash_reset_code(user["id"], code)
+    database.create_password_reset_code(user["id"], channel, dest, code_hash, expires_at)
+
+    try:
+        delivery = _deliver_reset_code(user, channel, dest, code)
+    except Exception as exc:
+        print(f"[AUTH-OTP] Delivery failed: {exc}")
+        return None, (jsonify({"detail": "Could not send verification code right now. Please try again shortly."}), 503)
+
+    masked = _mask_email(dest) if channel == "email" else _mask_phone(dest)
+    res = {
+        "ok": True,
+        "channel": channel,
+        "destination_masked": masked,
+        "expires_in_minutes": 10,
+        "delivery_mode": delivery.get("delivery_mode", "email"),
+        "message": f"Verification code sent to your registered {channel} ({masked})."
+    }
+    if not IS_PRODUCTION and delivery.get("dev_code"):
+        res["dev_code"] = delivery["dev_code"]
+    if not IS_PRODUCTION and delivery.get("smtp_warning"):
+        res["smtp_warning"] = delivery["smtp_warning"]
+    return res, None
+
+@app.route("/api/auth/forgot-password", methods=["POST"])
+@limiter.limit("6 per 15 minutes")
+def auth_forgot_password():
+    data = request.get_json(force=True, silent=True) or {}
+    identifier = str(data.get("identifier", "")).strip()
+    channel = str(data.get("channel", "")).strip().lower()
+    if not identifier:
+        return jsonify({"detail": "Enter your registered email address, phone number, or username."}), 400
+
+    if channel not in ("email", "phone"):
+        channel = "email" if "@" in identifier else "phone"
+
+    user = database.get_user_by_recovery_identifier(identifier)
+    if not user:
+        if IS_PRODUCTION:
+            return jsonify({
+                "ok": True,
+                "channel": channel,
+                "destination_masked": "***",
+                "expires_in_minutes": 10,
+                "message": "If an account matches those details, a 6-digit verification code has been sent."
+            }), 200
+        return jsonify({"detail": "No account found matching that email, phone number, or username."}), 404
+
+    payload, err = _issue_reset_code_for_user(user, channel)
+    if err:
+        return err
+    return jsonify(payload), 200
+
+@app.route("/api/auth/change-password/request-code", methods=["POST"])
+@require_auth
+@limiter.limit("6 per 15 minutes")
+def auth_request_change_code():
+    data = request.get_json(force=True, silent=True) or {}
+    channel = str(data.get("channel", "email")).strip().lower()
+    user = database.get_user_by_id(int(request.current_user["id"]))
+    if not user:
+        return jsonify({"detail": "User account not found."}), 404
+    payload, err = _issue_reset_code_for_user(user, channel)
+    if err:
+        return err
+    return jsonify(payload), 200
+
+@app.route("/api/auth/reset-password", methods=["POST"])
+@limiter.limit("10 per 15 minutes")
+def auth_reset_password():
+    data = request.get_json(force=True, silent=True) or {}
+    identifier = str(data.get("identifier", "")).strip()
+    channel = str(data.get("channel", "")).strip().lower() or None
+    code = re.sub(r"\D", "", str(data.get("code", "")).strip())
+    new_password = str(data.get("new_password", "")).strip()
+
+    # Allow logged-in users to omit identifier
+    auth_user = verify_auth_token(_extract_token())
+    user = database.get_user_by_recovery_identifier(identifier) if identifier else auth_user
+
+    if not code or len(code) != 6:
+        return jsonify({"detail": "Please enter the 6-digit verification code."}), 400
+    if len(new_password) < 10:
+        return jsonify({"detail": "New password must be at least 10 characters."}), 400
+    if len(new_password) > 128:
+        return jsonify({"detail": "New password must not exceed 128 characters."}), 400
+    if not user:
+        return jsonify({"detail": "Invalid verification code or account details."}), 400
+
+    rec = database.get_latest_active_reset_code(user["id"], channel=channel)
+    if not rec:
+        return jsonify({"detail": "No active verification code found. Please request a new code."}), 400
+
+    try:
+        expires_dt = datetime.strptime(rec["expires_at"], "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        expires_dt = datetime.min
+    if datetime.now() > expires_dt:
+        database.mark_reset_code_used(rec["id"])
+        return jsonify({"detail": "Verification code has expired. Please request a new code."}), 400
+
+    attempts = int(rec.get("attempts") or 0)
+    if attempts >= 5:
+        database.mark_reset_code_used(rec["id"])
+        return jsonify({"detail": "Too many incorrect attempts. Please request a new verification code."}), 400
+
+    expected_hash = _hash_reset_code(user["id"], code)
+    if not hmac.compare_digest(str(rec["code_hash"]), expected_hash):
+        database.increment_reset_code_attempts(rec["id"])
+        remaining = max(0, 4 - attempts)
+        if remaining == 0:
+            database.mark_reset_code_used(rec["id"])
+            return jsonify({"detail": "Verification code invalidated after too many wrong attempts. Request a new code."}), 400
+        return jsonify({"detail": f"Incorrect verification code ({remaining} attempt(s) remaining)."}), 400
+
+    database.update_user_password_hash(user["id"], database.hash_password(new_password))
+    database.mark_reset_code_used(rec["id"])
+    return jsonify({
+        "ok": True,
+        "message": "Your password has been updated successfully. You can now sign in with your new password."
+    }), 200
 
 # ==========================================================================
 #  COMMODITY CATEGORIES
@@ -377,6 +909,18 @@ def _enrich_listing(item):
         item["chat_user_id"] = _default_user_id("farmer", 1)
     else:
         item["chat_user_id"] = item["user_id"]
+    return item
+
+def _enrich_livestock(item):
+    if not item:
+        return item
+    if not item.get("user_id"):
+        item["chat_user_id"] = _default_user_id("farmer", 1)
+    else:
+        item["chat_user_id"] = item["user_id"]
+    if not item.get("unit_label"):
+        species_lower = str(item.get("species", "")).strip().lower()
+        item["unit_label"] = "birds" if species_lower in ("poultry", "chickens", "ducks", "turkeys", "geese", "quails") else "head"
     return item
 
 def _enrich_order(order):
@@ -443,8 +987,9 @@ def listings_endpoint():
         if not data.get("category"):
             existing_comm = database.get_commodity_by_name(crop)
             data["category"] = (existing_comm["category"] if existing_comm else CROP_CATEGORY_MAP.get(crop.lower(), "Grains"))
-        if not data.get("user_id"):
-            data["user_id"] = request.current_user["id"]
+        data["user_id"] = request.current_user["id"]
+        data["farmer_name"] = request.current_user.get("full_name") or data.get("farmer_name", "Producer")
+        data["phone"] = request.current_user.get("phone") or data.get("phone", "")
         # Auto-register newly published product into commodities catalog
         database.register_commodity(
             crop_name=crop,
@@ -477,16 +1022,366 @@ def listing_detail(listing_id):
     if not listing:
         return jsonify({"detail": f"Listing #{listing_id} not found."}), 404
 
+    if request.method in ("PUT", "DELETE") and str(listing.get("user_id")) != str(request.current_user["id"]):
+        return jsonify({"detail": "You can only manage your own listings."}), 403
+
     if request.method == "DELETE":
         database.delete_listing(listing_id)
         return jsonify({"detail": "Listing deleted.", "id": listing_id}), 200
 
     if request.method == "PUT":
-        data    = request.get_json(force=True, silent=True) or {}
+        data = request.get_json(force=True, silent=True) or {}
+        if not isinstance(data, dict) or not data:
+            return jsonify({"detail": "Provide at least one field to update."}), 400
+
+        # Validate editable numeric fields on the server; never rely on browser validation.
+        for field in ("quantity_kg", "unit_price"):
+            if field in data:
+                try:
+                    number = float(data[field])
+                except (TypeError, ValueError):
+                    return jsonify({"detail": f"{field} must be a valid number."}), 400
+                if number <= 0:
+                    return jsonify({"detail": f"{field} must be greater than zero."}), 400
+                data[field] = number
+
+        if "grade" in data:
+            grade = str(data["grade"]).strip()
+            if grade not in ("Grade A", "Grade B", "Grade C"):
+                return jsonify({"detail": "Grade must be Grade A, Grade B, or Grade C."}), 400
+            data["grade"] = grade
+
+        if "location_name" in data:
+            location = str(data["location_name"]).strip()
+            if not location:
+                return jsonify({"detail": "Location cannot be empty."}), 400
+            data["location_name"] = location
+
         updated = database.update_listing(listing_id, data)
         return jsonify(_enrich_listing(updated)), 200
 
     return jsonify(_enrich_listing(listing))
+
+# ==========================================================================
+#  LIVESTOCK MARKETPLACE (Cattle, Goats, Sheep, Poultry in KSh)
+# ==========================================================================
+
+ALLOWED_LIVESTOCK_SPECIES = {
+    "cattle": "Cattle",
+    "cow": "Cattle",
+    "cows": "Cattle",
+    "goats": "Goats",
+    "goat": "Goats",
+    "sheep": "Sheep",
+    "poultry": "Poultry",
+    "chicken": "Poultry",
+    "chickens": "Poultry",
+}
+LIVESTOCK_DEFAULT_PHOTOS = {
+    "Cattle": "/static/images/livestock-cattle.jpg",
+    "Goats": "/static/images/livestock-goats.jpg",
+    "Sheep": "/static/images/livestock-sheep.jpg",
+    "Poultry": "/static/images/livestock-poultry.jpg",
+}
+
+def _normalize_livestock_species(raw):
+    cleaned = re.sub(r"\s+", " ", str(raw or "").strip())
+    if not cleaned or len(cleaned) < 2 or len(cleaned) > 50 or cleaned.lower() in ("undefined", "__new__"):
+        return None
+    canonical = ALLOWED_LIVESTOCK_SPECIES.get(cleaned.lower())
+    if canonical:
+        return canonical
+    return " ".join(part.capitalize() for part in cleaned.split(" "))
+
+def _default_livestock_unit(species):
+    s = str(species or "").strip().lower()
+    if s in ("poultry", "chickens", "ducks", "turkeys", "geese", "quails", "guinea fowl"):
+        return "birds"
+    if s in ("bees", "beehives", "honeybees"):
+        return "hives"
+    if s in ("fish", "tilapia", "catfish", "aquaculture"):
+        return "fish"
+    return "head"
+
+def _safe_photo_url(raw):
+    val = str(raw or "").strip()
+    if not val:
+        return ""
+    if val.startswith(("/static/uploads/", "/static/images/")):
+        return val
+    return ""
+
+def _valid_coords(lat_raw, lng_raw):
+    try:
+        lat = float(lat_raw)
+        lng = float(lng_raw)
+    except (TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return None
+    if lat == 0.0 and lng == 0.0:
+        return None
+    return lat, lng
+
+@app.route("/api/livestock", methods=["GET", "POST"])
+@require_auth
+def livestock_endpoint():
+    if request.method == "POST":
+        if request.current_user["role"] not in ("farmer", "admin"):
+            return jsonify({"detail": "Only registered farmers/producers can list livestock for sale."}), 403
+        data = request.get_json(force=True, silent=True) or {}
+        species = _normalize_livestock_species(data.get("species", ""))
+        if not species:
+            return jsonify({"detail": "Please enter a valid livestock species or type (at least 2 characters)."}), 400
+        breed = str(data.get("breed", "")).strip()
+        if not breed or len(breed) < 2:
+            return jsonify({"detail": "Animal breed or type is required."}), 400
+        location_name = str(data.get("location_name", "")).strip()
+        if not location_name:
+            return jsonify({"detail": "Seller location is required."}), 400
+        try:
+            qty = int(float(data.get("quantity_head", 0)))
+            price_kes = float(data.get("price_kes", 0))
+        except (TypeError, ValueError):
+            return jsonify({"detail": "quantity_head and price_kes must be valid numbers."}), 400
+        if qty < 1 or price_kes <= 0:
+            return jsonify({"detail": "Quantity must be at least 1 and price (KSh) must be greater than zero."}), 400
+        try:
+            weight_kg = float(data.get("weight_kg", 0) or 0)
+        except (TypeError, ValueError):
+            return jsonify({"detail": "weight_kg must be a valid number."}), 400
+        if weight_kg < 0:
+            return jsonify({"detail": "weight_kg cannot be negative."}), 400
+
+        phone_input = str(data.get("phone", "")).strip()
+        phone_err = validate_phone_input(phone_input, required=False)
+        if phone_err:
+            return jsonify({"detail": phone_err}), 400
+
+        sex = str(data.get("sex", "Mixed")).strip() or "Mixed"
+        if sex not in ("Female", "Male", "Mixed"):
+            sex = "Mixed"
+
+        unit_label = str(data.get("unit_label", "")).strip().lower() or _default_livestock_unit(species)
+        if len(unit_label) > 25:
+            unit_label = unit_label[:25]
+
+        photo_url = _safe_photo_url(data.get("photo_url", "")) or LIVESTOCK_DEFAULT_PHOTOS.get(species, "")
+        coords = _valid_coords(data.get("latitude"), data.get("longitude"))
+
+        payload = {
+            "seller_name": request.current_user.get("full_name") or str(data.get("seller_name", "Producer")).strip(),
+            "farm_name": str(data.get("farm_name", "")).strip() or request.current_user.get("entity_name") or "Livestock Farm",
+            "species": species,
+            "breed": breed,
+            "title": str(data.get("title", "")).strip() or f"{breed} ({species})",
+            "age_label": str(data.get("age_label", "")).strip() or "12 months",
+            "sex": sex,
+            "weight_kg": weight_kg,
+            "purpose": str(data.get("purpose", "")).strip() or "Dual Purpose",
+            "health_status": str(data.get("health_status", "")).strip() or "Vaccinated & Healthy",
+            "vaccination_details": str(data.get("vaccination_details", "")).strip(),
+            "quantity_head": qty,
+            "price_kes": round(price_kes, 2),
+            "unit_label": unit_label,
+            "location_name": location_name,
+            "latitude": coords[0] if coords else 0.0,
+            "longitude": coords[1] if coords else 0.0,
+            "description": str(data.get("description", "")).strip(),
+            "photo_url": photo_url,
+            "phone": phone_input or request.current_user.get("phone", ""),
+            "user_id": request.current_user["id"],
+        }
+        created = database.create_livestock(payload)
+        return jsonify(_enrich_livestock(created)), 201
+
+    species = request.args.get("species")
+    purpose = request.args.get("purpose")
+    search  = request.args.get("search", "").strip() or None
+    limit   = request.args.get("limit", type=int)
+
+    items = database.get_all_livestock(species=species, purpose=purpose, search=search)
+    if limit:
+        items = items[:limit]
+    return jsonify([_enrich_livestock(x) for x in items])
+
+@app.route("/api/livestock/<int:livestock_id>", methods=["GET", "PUT", "DELETE"])
+@require_auth
+def livestock_detail(livestock_id):
+    item = database.get_livestock_by_id(livestock_id)
+    if not item:
+        return jsonify({"detail": f"Livestock listing #{livestock_id} not found."}), 404
+
+    if request.method in ("PUT", "DELETE"):
+        is_owner = str(item.get("user_id")) == str(request.current_user["id"])
+        if not is_owner and request.current_user["role"] != "admin":
+            return jsonify({"detail": "You can only manage your own livestock listings."}), 403
+
+    if request.method == "DELETE":
+        database.delete_livestock(livestock_id)
+        return jsonify({"detail": "Livestock listing removed.", "id": livestock_id}), 200
+
+    if request.method == "PUT":
+        data = request.get_json(force=True, silent=True) or {}
+        if not isinstance(data, dict) or not data:
+            return jsonify({"detail": "Provide at least one field to update."}), 400
+
+        updates = {}
+        if "quantity_head" in data:
+            try:
+                qty = int(float(data["quantity_head"]))
+            except (TypeError, ValueError):
+                return jsonify({"detail": "quantity_head must be a valid integer."}), 400
+            if qty < 1:
+                return jsonify({"detail": "quantity_head must be at least 1."}), 400
+            updates["quantity_head"] = qty
+
+        if "price_kes" in data:
+            try:
+                price_kes = float(data["price_kes"])
+            except (TypeError, ValueError):
+                return jsonify({"detail": "price_kes must be a valid number."}), 400
+            if price_kes <= 0:
+                return jsonify({"detail": "price_kes must be greater than zero."}), 400
+            updates["price_kes"] = round(price_kes, 2)
+
+        if "weight_kg" in data:
+            try:
+                wt = float(data["weight_kg"])
+            except (TypeError, ValueError):
+                return jsonify({"detail": "weight_kg must be a valid number."}), 400
+            if wt < 0:
+                return jsonify({"detail": "weight_kg cannot be negative."}), 400
+            updates["weight_kg"] = wt
+
+        if "species" in data:
+            sp = _normalize_livestock_species(data["species"])
+            if not sp:
+                return jsonify({"detail": "Please enter a valid livestock species."}), 400
+            updates["species"] = sp
+
+        if "unit_label" in data:
+            ul = str(data["unit_label"]).strip().lower()
+            if ul:
+                updates["unit_label"] = ul[:25]
+
+        if "location_name" in data:
+            loc = str(data["location_name"]).strip()
+            if not loc:
+                return jsonify({"detail": "Location cannot be empty."}), 400
+            updates["location_name"] = loc
+
+        for str_field in ("breed", "title", "age_label", "sex", "purpose", "health_status", "vaccination_details", "description"):
+            if str_field in data:
+                updates[str_field] = str(data[str_field]).strip()
+
+        if "phone" in data:
+            p_err = validate_phone_input(data["phone"], required=False)
+            if p_err:
+                return jsonify({"detail": p_err}), 400
+            updates["phone"] = str(data["phone"]).strip()
+
+        if "photo_url" in data:
+            safe_p = _safe_photo_url(data["photo_url"])
+            if safe_p:
+                updates["photo_url"] = safe_p
+
+        updated = database.update_livestock(livestock_id, updates)
+        return jsonify(_enrich_livestock(updated)), 200
+
+    return jsonify(_enrich_livestock(item))
+
+@app.route("/api/livestock/<int:livestock_id>/order", methods=["POST"])
+@require_auth
+def order_livestock(livestock_id):
+    lv = database.get_livestock_by_id(livestock_id)
+    if not lv:
+        return jsonify({"detail": f"Livestock listing #{livestock_id} not found."}), 404
+    if request.current_user["role"] != "buyer":
+        return jsonify({"detail": "Only buyer accounts can place livestock purchase orders."}), 403
+    if str(lv.get("user_id")) == str(request.current_user["id"]):
+        return jsonify({"detail": "You cannot place an order against your own livestock listing."}), 403
+    if lv.get("status") != "available" or int(lv.get("quantity_head") or 0) <= 0:
+        return jsonify({"detail": "This livestock lot is no longer available."}), 400
+
+    data = request.get_json(force=True, silent=True) or {}
+    avail_head = int(lv.get("quantity_head") or 0)
+    try:
+        qty_head = int(float(data.get("quantity_head", 1) or 1))
+    except (TypeError, ValueError):
+        return jsonify({"detail": "quantity_head must be a whole number."}), 400
+    if qty_head < 1:
+        return jsonify({"detail": "Please order at least 1 animal/bird."}), 400
+    if qty_head > avail_head:
+        return jsonify({"detail": f"Requested quantity ({qty_head}) exceeds available stock ({avail_head})."}), 400
+
+    price_kes = float(lv.get("price_kes") or 0)
+    if price_kes <= 0:
+        return jsonify({"detail": "Invalid livestock unit price."}), 400
+
+    # Calculate Haversine GPS distance when both buyer and seller coordinates are valid
+    dist_km = 0.0
+    seller_coords = _valid_coords(lv.get("latitude"), lv.get("longitude"))
+    buyer_coords = _valid_coords(data.get("buyer_latitude"), data.get("buyer_longitude"))
+    if not buyer_coords:
+        own_tenders = database.get_buyers_by_user(request.current_user["id"])
+        for t in own_tenders:
+            buyer_coords = _valid_coords(t.get("latitude"), t.get("longitude"))
+            if buyer_coords:
+                break
+    if seller_coords and buyer_coords:
+        dist_km = matching_engine.haversine_distance_km(*seller_coords, *buyer_coords)
+
+    buyer_name = (
+        request.current_user.get("entity_name")
+        or request.current_user.get("full_name")
+        or request.current_user.get("username")
+        or "Verified Buyer"
+    )
+    seller_uid = lv.get("user_id") or _default_user_id("farmer", 1)
+    unit_label = lv.get("unit_label") or _default_livestock_unit(lv.get("species"))
+    animal_label = f"{lv.get('breed', '')} ({lv.get('species', 'Livestock')})".strip()
+
+    order = database.create_livestock_order(
+        livestock_id=lv["id"],
+        seller_user_id=seller_uid,
+        seller_name=lv.get("seller_name") or lv.get("farm_name") or "Livestock Seller",
+        buyer_name=buyer_name,
+        animal_label=animal_label,
+        quantity_head=qty_head,
+        price_kes=price_kes,
+        distance_km=dist_km,
+        user_id=request.current_user["id"],
+        unit_label=unit_label,
+    )
+
+    remaining_head = max(0, avail_head - qty_head)
+    update_fields = {"quantity_head": remaining_head}
+    if remaining_head <= 0:
+        update_fields["status"] = "sold"
+    database.update_livestock(lv["id"], update_fields)
+
+    order = _enrich_order(order)
+    total_kes = qty_head * price_kes
+    try:
+        if seller_uid:
+            database.create_notification(
+                int(seller_uid), "order",
+                f"Livestock Order #AG-{order['id']} Confirmed",
+                f"{animal_label} ({qty_head} {unit_label} @ KSh {price_kes:,.0f} = KSh {total_kes:,.0f}) from {buyer_name}",
+                "orders"
+            )
+        buyer_uid = request.current_user["id"]
+        if str(buyer_uid) != str(seller_uid):
+            database.create_notification(
+                int(buyer_uid), "order",
+                f"Livestock Order #AG-{order['id']} Placed",
+                f"{animal_label} ({qty_head} {unit_label} @ KSh {price_kes:,.0f} = KSh {total_kes:,.0f})",
+                "orders"
+            )
+    except Exception:
+        pass
+    return jsonify(order), 201
 
 @app.route("/api/listings/<int:listing_id>/matches")
 @require_auth
@@ -522,8 +1417,9 @@ def buyers_endpoint():
         phone_err = validate_phone_input(data.get("phone", ""), required=False)
         if phone_err:
             return jsonify({"detail": phone_err}), 400
-        if not data.get("user_id"):
-            data["user_id"] = request.current_user["id"]
+        data["user_id"] = request.current_user["id"]
+        data["buyer_name"] = request.current_user.get("entity_name") or request.current_user.get("full_name") or data.get("buyer_name", "Buyer")
+        data["phone"] = request.current_user.get("phone") or data.get("phone", "")
         created = database.create_buyer(data)
         return jsonify(created), 201
 
@@ -537,6 +1433,9 @@ def buyer_detail(buyer_id):
     buyer = database.get_buyer_by_id(buyer_id)
     if not buyer:
         return jsonify({"detail": f"Buyer #{buyer_id} not found."}), 404
+
+    if request.method in ("PUT", "DELETE") and str(buyer.get("user_id")) != str(request.current_user["id"]):
+        return jsonify({"detail": "You can only manage your own buyer tenders."}), 403
 
     if request.method == "DELETE":
         database.delete_buyer(buyer_id)
@@ -621,7 +1520,7 @@ def score_pair():
 @app.route("/api/orders", methods=["GET"])
 @require_auth
 def orders_list():
-    user_id = request.args.get("user_id", type=int)
+    user_id = request.current_user["id"]
     orders  = database.get_all_orders(user_id=user_id)
     return jsonify([_enrich_order(o) for o in orders])
 
@@ -631,6 +1530,9 @@ def order_detail(order_id):
     order = database.get_order_by_id(order_id)
     if not order:
         return jsonify({"detail": f"Order #{order_id} not found"}), 404
+    allowed = {str(order.get("user_id")), str(order.get("farmer_user_id")), str(order.get("buyer_user_id"))}
+    if str(request.current_user["id"]) not in allowed:
+        return jsonify({"detail": "You are not authorized to view this order."}), 403
     return jsonify(_enrich_order(order))
 
 @app.route("/api/orders/confirm", methods=["POST"])
@@ -641,7 +1543,7 @@ def confirm_order():
     buyer_id   = data.get("buyer_id")   or request.args.get("buyer_id")
     qty        = data.get("agreed_quantity_kg")
     price      = data.get("agreed_price_per_kg")
-    user_id    = data.get("user_id")
+    user_id    = request.current_user["id"]
     custom_buyer_name = str(data.get("buyer_name", "")).strip()
 
     if not listing_id:
@@ -650,19 +1552,40 @@ def confirm_order():
     listing = database.get_listing_by_id(int(listing_id))
     if not listing:
         return jsonify({"detail": f"Listing #{listing_id} not found"}), 404
+    if request.current_user["role"] != "buyer":
+        return jsonify({"detail": "Only buyer accounts can place orders."}), 403
+    if str(listing.get("user_id")) == str(request.current_user["id"]):
+        return jsonify({"detail": "You cannot place an order against your own listing."}), 403
     if listing.get("status") != "available" or float(listing.get("quantity_kg", 0)) <= 0:
         return jsonify({"detail": "This produce batch is no longer available."}), 400
 
-    # Resolve buyer
+    # Resolve buyer (prioritize explicit buyer_id or the logged-in buyer's own posted tender)
     buyer = None
     if buyer_id:
         buyer = database.get_buyer_by_id(int(buyer_id))
+        if buyer and str(buyer.get("user_id")) != str(request.current_user["id"]):
+            return jsonify({"detail": "You can only order using your own buyer tender."}), 403
     if not buyer:
         candidates = database.get_all_buyers(crop=listing.get("crop_name"))
-        buyer = candidates[0] if candidates else None
+        own_candidates = [b for b in candidates if str(b.get("user_id")) == str(request.current_user["id"])]
+        if own_candidates:
+            buyer = own_candidates[0]
+        else:
+            own_any = database.get_buyers_by_user(request.current_user["id"])
+            buyer = own_any[0] if own_any else None
+    if not buyer:
+        return jsonify({"detail": "Create a buyer tender before placing an order."}), 400
 
-    b_id       = buyer["id"]          if buyer else 1
-    buyer_name = custom_buyer_name or (buyer["buyer_name"] if buyer else "Open Market Buyer")
+    b_id = buyer["id"] if buyer else 1
+    if request.current_user["role"] == "buyer":
+        buyer_name = (
+            (buyer["buyer_name"] if buyer and str(buyer.get("user_id")) == str(request.current_user["id"]) else None)
+            or request.current_user.get("entity_name")
+            or request.current_user.get("full_name")
+            or "Verified Buyer"
+        )
+    else:
+        buyer_name = buyer["buyer_name"] if buyer else "Open Market Buyer"
     dist_km    = 50.0
 
     if buyer:
@@ -725,6 +1648,17 @@ def update_order_status(order_id):
     valid  = ["contract_confirmed","in_transit","delivered","cancelled"]
     if status not in valid:
         return jsonify({"detail": f"Status must be one of: {valid}"}), 400
+    existing = database.get_order_by_id(order_id)
+    if not existing:
+        return jsonify({"detail": f"Order #{order_id} not found"}), 404
+    allowed_ids = {str(existing.get("user_id")), str(existing.get("farmer_user_id")), str(existing.get("buyer_user_id"))}
+    if str(request.current_user["id"]) not in allowed_ids:
+        return jsonify({"detail": "You are not authorized to update this order."}), 403
+    # Farmers may confirm dispatch/delivery; buyers may confirm or cancel.
+    if request.current_user["role"] == "farmer" and status not in ("in_transit", "delivered"):
+        return jsonify({"detail": "Farmers may only update dispatch and delivery statuses."}), 403
+    if request.current_user["role"] == "buyer" and status not in ("contract_confirmed", "cancelled"):
+        return jsonify({"detail": "Buyers may confirm or cancel orders."}), 403
     order = database.update_order_status(order_id, status)
     if not order:
         return jsonify({"detail": f"Order #{order_id} not found"}), 404
@@ -797,15 +1731,20 @@ def get_user(user_id):
     user = database.get_user_by_id(user_id)
     if not user:
         return jsonify({"detail": "User not found"}), 404
-    resp = dict(user)
-    resp.pop("password_hash", None)
-    return jsonify(resp)
+    public_fields = ("id", "username", "full_name", "role", "entity_name", "location_name", "created_at")
+    return jsonify({key: user.get(key) for key in public_fields})
 
 @app.route("/api/users/<int:user_id>/listings")
 @require_auth
 def user_listings(user_id):
     items = database.get_listings_by_user(user_id)
     return jsonify([_enrich_listing(x) for x in items])
+
+@app.route("/api/users/<int:user_id>/livestock")
+@require_auth
+def user_livestock(user_id):
+    items = database.get_livestock_by_user(user_id)
+    return jsonify([_enrich_livestock(x) for x in items])
 
 @app.route("/api/users/<int:user_id>/buyers")
 @require_auth
@@ -816,6 +1755,8 @@ def user_buyers(user_id):
 @app.route("/api/users/<int:user_id>/orders")
 @require_auth
 def user_orders(user_id):
+    if int(user_id) != int(request.current_user["id"]):
+        return jsonify({"detail": "You can only access your own account records."}), 403
     orders = database.get_all_orders(user_id=user_id)
     return jsonify([_enrich_order(o) for o in orders])
 
@@ -826,9 +1767,11 @@ def user_orders(user_id):
 @app.route("/api/stats")
 @require_auth
 def dashboard_stats():
-    listings = database.get_all_listings()
-    buyers   = database.get_all_buyers()
-    orders   = database.get_all_orders()
+    current_id = int(request.current_user["id"])
+    listings = database.get_listings_by_user(current_id)
+    livestock = database.get_livestock_by_user(current_id)
+    buyers   = database.get_buyers_by_user(current_id)
+    orders   = database.get_all_orders(user_id=current_id)
 
     total_value      = sum(float(o.get("total_value", 0)) for o in orders)
     total_volume     = sum(float(l.get("quantity_kg", 0)) for l in listings)
@@ -837,6 +1780,8 @@ def dashboard_stats():
 
     return jsonify({
         "total_listings":     len(listings),
+        "total_livestock":    len(livestock),
+        "total_livestock_head": sum(int(lv.get("quantity_head", 0)) for lv in livestock),
         "total_buyers":       len(buyers),
         "total_orders":       len(orders),
         "active_contracts":   active_contracts,
@@ -854,20 +1799,16 @@ def dashboard_stats():
 @app.route("/api/messages", methods=["GET"])
 @require_auth
 def messages_list():
-    user_id = request.args.get("user_id", type=int)
+    user_id = int(request.current_user["id"])
     other_id = request.args.get("other_id", type=int)
     listing_id = request.args.get("listing_id", type=int)
-    if not user_id:
-        return jsonify({"detail": "user_id is required"}), 400
     msgs = database.get_messages(user_id, other_id=other_id, listing_id=listing_id)
     return jsonify(msgs)
 
 @app.route("/api/messages/conversations", methods=["GET"])
 @require_auth
 def conversations_list():
-    user_id = request.args.get("user_id", type=int)
-    if not user_id:
-        return jsonify({"detail": "user_id required"}), 400
+    user_id = int(request.current_user["id"])
     convos = database.get_conversations(user_id)
     return jsonify(convos)
 
@@ -875,18 +1816,23 @@ def conversations_list():
 @require_auth
 def send_message_endpoint():
     data = request.get_json(force=True, silent=True) or {}
-    sender_id = data.get("sender_id")
+    sender_id = int(request.current_user["id"])
     receiver_id = data.get("receiver_id")
     body = str(data.get("body", "")).strip()
-    if not sender_id or not receiver_id or not body:
-        return jsonify({"detail": "sender_id, receiver_id, and body required"}), 400
+    if not receiver_id or not body or len(body) > 5000:
+        return jsonify({"detail": "receiver_id and a message of at most 5000 characters are required."}), 400
+    if int(receiver_id) == sender_id:
+        return jsonify({"detail": "You cannot send a message to yourself."}), 400
     sender = database.get_user_by_id(int(sender_id))
     receiver = database.get_user_by_id(int(receiver_id))
+    if not receiver:
+        return jsonify({"detail": "Recipient account was not found."}), 404
     sender_name = sender["full_name"] if sender else "User"
     receiver_name = receiver["full_name"] if receiver else "User"
     msg = database.create_message(
         int(sender_id), int(receiver_id), body,
         listing_id=data.get("listing_id"),
+        livestock_id=data.get("livestock_id"),
         sender_name=sender_name, receiver_name=receiver_name
     )
     # Create notification for receiver
@@ -901,18 +1847,16 @@ def send_message_endpoint():
 @require_auth
 def mark_read():
     data = request.get_json(force=True, silent=True) or {}
-    user_id = data.get("user_id")
+    user_id = int(request.current_user["id"])
     sender_id = data.get("sender_id")
-    if user_id and sender_id:
-        database.mark_messages_read(int(user_id), int(sender_id))
+    if sender_id:
+        database.mark_messages_read(user_id, int(sender_id))
     return jsonify({"ok": True})
 
 @app.route("/api/messages/unread-count", methods=["GET"])
 @require_auth
 def unread_count():
-    user_id = request.args.get("user_id", type=int)
-    if not user_id:
-        return jsonify({"count": 0})
+    user_id = int(request.current_user["id"])
     return jsonify({"count": database.count_unread_messages(user_id)})
 
 # ==========================================================================
@@ -922,22 +1866,28 @@ def unread_count():
 @app.route("/api/reviews", methods=["GET"])
 @require_auth
 def reviews_list():
-    user_id = request.args.get("user_id", type=int)
-    if not user_id:
-        return jsonify([])
+    user_id = request.args.get("user_id", type=int) or int(request.current_user["id"])
     return jsonify(database.get_reviews_for_user(user_id))
 
 @app.route("/api/reviews", methods=["POST"])
 @require_auth
 def create_review():
     data = request.get_json(force=True, silent=True) or {}
-    reviewer_id = data.get("reviewer_id")
+    reviewer_id = int(request.current_user["id"])
     reviewee_id = data.get("reviewee_id")
     rating = data.get("rating", 5)
     comment = str(data.get("comment", "")).strip()
     order_id = data.get("order_id")
-    if not reviewer_id or not reviewee_id:
-        return jsonify({"detail": "reviewer_id and reviewee_id required"}), 400
+    if not reviewer_id or not reviewee_id or not order_id:
+        return jsonify({"detail": "A completed order, reviewee_id and rating are required."}), 400
+    related_order = database.get_order_by_id(int(order_id))
+    if not related_order:
+        return jsonify({"detail": "Order not found."}), 404
+    participants = {str(related_order.get("user_id")), str(related_order.get("farmer_user_id")), str(related_order.get("buyer_user_id"))}
+    if str(reviewer_id) not in participants or str(reviewee_id) not in participants or str(reviewer_id) == str(reviewee_id):
+        return jsonify({"detail": "Only participants in this order can review one another."}), 403
+    if related_order.get("status") != "delivered":
+        return jsonify({"detail": "Reviews are available after an order is marked delivered."}), 400
     try:
         rating_int = max(1, min(5, int(rating)))
     except (TypeError, ValueError):
@@ -970,27 +1920,22 @@ def get_rating(user_id):
 @app.route("/api/notifications", methods=["GET"])
 @require_auth
 def notifications_list():
-    user_id = request.args.get("user_id", type=int)
+    user_id = int(request.current_user["id"])
     unread = request.args.get("unread_only", "false").lower() in ("1","true","yes")
-    if not user_id:
-        return jsonify([])
     return jsonify(database.get_notifications(user_id, unread_only=unread))
 
 @app.route("/api/notifications/read", methods=["POST"])
 @require_auth
 def mark_notifs_read():
     data = request.get_json(force=True, silent=True) or {}
-    user_id = data.get("user_id")
-    if user_id:
-        database.mark_notifications_read(int(user_id))
+    user_id = int(request.current_user["id"])
+    database.mark_notifications_read(user_id)
     return jsonify({"ok": True})
 
 @app.route("/api/notifications/count", methods=["GET"])
 @require_auth
 def notif_count():
-    user_id = request.args.get("user_id", type=int)
-    if not user_id:
-        return jsonify({"count": 0})
+    user_id = int(request.current_user["id"])
     return jsonify({"count": database.count_unread_notifications(user_id)})
 
 # ==========================================================================
@@ -999,7 +1944,7 @@ def notif_count():
 
 if __name__ == "__main__":
     PORT   = int(os.environ.get("PORT", 5000))
-    HOST   = "0.0.0.0"
+    HOST   = os.getenv("HOST", "0.0.0.0" if IS_PRODUCTION else "127.0.0.1")
     local_ip = get_local_ip()
     driver   = database.get_active_driver()
     db_name  = "XAMPP MySQL (agrismart_db)" if driver == "mysql" else "SQLite (agri_marketplace.db)"
