@@ -21,14 +21,16 @@ services:
         value: "false"
       - key: DB_SSL
         value: "true"
+      - key: DB_SSL_CA
+        value: certs/isrgrootx1.pem
       - key: DB_HOST
-        sync: false
+        value: gateway01.ap-northeast-1.prod.aws.tidbcloud.com
       - key: DB_PORT
-        value: "3306"
+        value: "4000"
       - key: DB_NAME
-        value: defaultdb
+        value: agrismart_db
       - key: DB_USER
-        sync: false
+        value: 2mJRdRLRgj9RfGG.root
       - key: DB_PASSWORD
         sync: false
       - key: SMTP_HOST
