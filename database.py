@@ -8,6 +8,7 @@ All functions work identically regardless of which database is used.
 
 import os
 import re
+import ssl
 import queue
 import hashlib
 import sqlite3
@@ -35,6 +36,28 @@ MYSQL_CONFIG = {
 }
 IS_PRODUCTION = os.getenv("APP_ENV", "development").lower() == "production"
 ALLOW_SQLITE_FALLBACK = os.getenv("ALLOW_SQLITE_FALLBACK", "true" if not IS_PRODUCTION else "false").lower() == "true"
+DB_SSL = os.getenv("DB_SSL", "false").strip().lower() in ("1", "true", "yes", "required")
+DB_SSL_CA = os.getenv("DB_SSL_CA", "").strip()
+
+def _mysql_connect_kwargs(include_database=True):
+    kwargs = {
+        "host": MYSQL_CONFIG["host"],
+        "port": MYSQL_CONFIG["port"],
+        "user": MYSQL_CONFIG["user"],
+        "password": MYSQL_CONFIG["password"],
+        "charset": MYSQL_CONFIG["charset"],
+        "cursorclass": pymysql.cursors.DictCursor,
+        "autocommit": True,
+        "connect_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "10")),
+    }
+    if include_database:
+        kwargs["database"] = MYSQL_CONFIG["database"]
+    if DB_SSL:
+        if DB_SSL_CA and os.path.exists(DB_SSL_CA):
+            kwargs["ssl"] = {"ca": DB_SSL_CA}
+        else:
+            kwargs["ssl"] = ssl.create_default_context()
+    return kwargs
 
 _active_driver = None   # cached after first connect
 _mysql_pool = queue.Queue(maxsize=12)
@@ -134,17 +157,7 @@ def get_connection():
                     pass
 
         try:
-            conn = pymysql.connect(
-                host=MYSQL_CONFIG["host"],
-                port=MYSQL_CONFIG["port"],
-                user=MYSQL_CONFIG["user"],
-                password=MYSQL_CONFIG["password"],
-                database=MYSQL_CONFIG["database"],
-                charset=MYSQL_CONFIG["charset"],
-                cursorclass=pymysql.cursors.DictCursor,
-                autocommit=True,
-                connect_timeout=3,
-            )
+            conn = pymysql.connect(**_mysql_connect_kwargs(include_database=True))
             _active_driver = "mysql"
             return _PooledMySQLConnection(conn), "mysql"
         except Exception:
@@ -180,24 +193,27 @@ def init_db():
     """Create all tables in MySQL (or SQLite fallback)."""
     global _active_driver
 
-    # Ensure MySQL database exists
+    # Ensure MySQL database exists (handles managed cloud DBs without CREATE DATABASE privileges)
     if PYMYSQL_OK:
+        db_name = str(MYSQL_CONFIG.get("database") or "agrismart_db").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_]+", db_name):
+            raise ValueError("Invalid DB_NAME identifier.")
         try:
-            tmp = pymysql.connect(
-                host=MYSQL_CONFIG["host"],
-                port=MYSQL_CONFIG["port"],
-                user=MYSQL_CONFIG["user"],
-                password=MYSQL_CONFIG["password"],
-                connect_timeout=3,
-            )
+            tmp = pymysql.connect(**_mysql_connect_kwargs(include_database=False))
             tmp.cursor().execute(
-                "CREATE DATABASE IF NOT EXISTS agrismart_db "
+                f"CREATE DATABASE IF NOT EXISTS `{db_name}` "
                 "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
             )
             tmp.close()
             _active_driver = "mysql"
         except Exception:
-            _active_driver = "sqlite"
+            # Managed MySQL providers often pre-create the database and restrict CREATE DATABASE.
+            try:
+                direct = pymysql.connect(**_mysql_connect_kwargs(include_database=True))
+                direct.close()
+                _active_driver = "mysql"
+            except Exception:
+                _active_driver = "sqlite"
 
     conn, driver = get_connection()
     cur = conn.cursor()

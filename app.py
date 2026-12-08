@@ -70,6 +70,9 @@ if not _AUTH_SECRET:
 
 _default_origins = "http://127.0.0.1:5000,http://localhost:5000"
 _allowed_origins = [x.strip() for x in os.getenv("CORS_ORIGINS", _default_origins).split(",") if x.strip()]
+_render_url = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+if _render_url and _render_url not in _allowed_origins:
+    _allowed_origins.append(_render_url)
 CORS(app, resources={r"/api/*": {"origins": _allowed_origins}},
      supports_credentials=False, allow_headers=["Content-Type", "Authorization"],
      methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"])

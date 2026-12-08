@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: agrismart-marketplace
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python init_schema.py && gunicorn --bind 0.0.0.0:$PORT --workers 2 --threads 4 wsgi:app
+    healthCheckPath: /api/system/status
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: AGRI_SECRET_KEY
+        generateValue: true
+      - key: DB_AUTO_INIT
+        value: "false"
+      - key: ALLOW_SQLITE_FALLBACK
+        value: "false"
+      - key: AUTO_START_XAMPP
+        value: "false"
+      - key: SEED_DEMO_DATA
+        value: "false"
+      - key: DB_SSL
+        value: "true"
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "3306"
+      - key: DB_NAME
+        value: defaultdb
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: SMTP_FROM_NAME
+        value: AgriSmart
