@@ -984,6 +984,35 @@ def _enrich_order(order):
         order["buyer_user_id"] = _default_user_id("buyer", 2)
     return order
 
+def _public_buyer(buyer, viewer_id=None):
+    """Hide a buyer's direct contact details and precise coordinates from other users."""
+    if not buyer:
+        return buyer
+    result = dict(buyer)
+    is_owner = (
+        viewer_id is not None
+        and str(result.get("user_id")) == str(viewer_id)
+    )
+    if not is_owner:
+        result["phone"] = None
+        result["latitude"] = None
+        result["longitude"] = None
+    return result
+
+def _redact_buyer_data(value, viewer_id=None):
+    """Recursively redact buyer contact/GPS fields in matching-engine responses."""
+    if isinstance(value, list):
+        return [_redact_buyer_data(item, viewer_id) for item in value]
+    if isinstance(value, dict):
+        result = {key: _redact_buyer_data(item, viewer_id) for key, item in value.items()}
+        if isinstance(result.get("buyer"), dict):
+            result["buyer"] = _public_buyer(result["buyer"], viewer_id)
+        # Some matching-engine versions return the buyer record directly.
+        if "target_quantity_kg" in result or "buyer_name" in result:
+            result = _public_buyer(result, viewer_id)
+        return result
+    return value
+
 @app.route("/api/commodities", methods=["GET", "POST"])
 @require_auth
 def get_commodities():
@@ -1443,7 +1472,7 @@ def listing_matches(listing_id):
         return jsonify({"detail": "Listing not found"}), 404
     buyers  = database.get_all_buyers(crop=listing.get("crop_name"))
     matches = matching_engine.matching_engine.find_matches_for_listing(listing, buyers)
-    return jsonify(matches)
+    return jsonify(_redact_buyer_data(matches, request.current_user["id"]))
 
 # ==========================================================================
 #  BUYERS (Procurement Tenders)
@@ -1477,7 +1506,8 @@ def buyers_endpoint():
 
     crop  = request.args.get("crop")
     items = database.get_all_buyers(crop=crop)
-    return jsonify(items)
+    viewer_id = request.current_user["id"]
+    return jsonify([_public_buyer(item, viewer_id) for item in items])
 
 @app.route("/api/buyers/<int:buyer_id>", methods=["GET", "PUT", "DELETE"])
 @require_auth
@@ -1498,7 +1528,7 @@ def buyer_detail(buyer_id):
         updated = database.update_buyer(buyer_id, data)
         return jsonify(updated), 200
 
-    return jsonify(buyer)
+    return jsonify(_public_buyer(buyer, request.current_user["id"]))
 
 @app.route("/api/buyers/<int:buyer_id>/matches")
 @require_auth
@@ -1508,7 +1538,7 @@ def buyer_matches(buyer_id):
         return jsonify({"detail": "Buyer not found"}), 404
     listings = database.get_all_listings(crop=buyer.get("crop_name"))
     matches  = matching_engine.matching_engine.find_matches_for_buyer(buyer, listings)
-    return jsonify(matches)
+    return jsonify(_redact_buyer_data(matches, request.current_user["id"]))
 
 # ==========================================================================
 #  MATCHMAKER
@@ -1534,7 +1564,7 @@ def top_matches():
             if score >= 40.0:
                 matches.append({
                     "listing":   lst,
-                    "buyer":     byr,
+                    "buyer":     _public_buyer(byr, request.current_user["id"]),
                     "score":     round(score, 1),
                     "breakdown": breakdown
                 })
@@ -1563,7 +1593,8 @@ def score_pair():
 
     score, breakdown = matching_engine.matching_engine.evaluate_pair(listing, buyer)
     return jsonify({"score": round(score, 1), "breakdown": breakdown,
-                    "listing": listing, "buyer": buyer})
+                    "listing": listing,
+                    "buyer": _public_buyer(buyer, request.current_user["id"])})
 
 # ==========================================================================
 #  ORDERS & CONTRACTS
@@ -1801,6 +1832,8 @@ def user_livestock(user_id):
 @app.route("/api/users/<int:user_id>/buyers")
 @require_auth
 def user_buyers(user_id):
+    if int(user_id) != int(request.current_user["id"]):
+        return jsonify({"detail": "You can only access your own account records."}), 403
     items = database.get_buyers_by_user(user_id)
     return jsonify(items)
 
