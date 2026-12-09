@@ -373,7 +373,56 @@ def _hash_reset_code(user_id, code):
     return hmac.new(_AUTH_SECRET.encode("utf-8"), msg, hashlib.sha256).hexdigest()
 
 def _send_smtp_email(subject, to_email, text_body):
-    """Send an email via configured SMTP (tries configured port, then SSL 465 fallback)."""
+    """Send email through Brevo HTTPS API when configured; otherwise use SMTP."""
+    brevo_api_key = os.getenv("BREVO_API_KEY", "").strip()
+    if brevo_api_key:
+        # Brevo's HTTPS API works on Render, where outbound SMTP ports are blocked.
+        smtp_from = os.getenv("BREVO_SENDER_EMAIL", "").strip()
+        if not smtp_from:
+            configured_from = os.getenv("SMTP_FROM", os.getenv("SMTP_USER", "")).strip()
+            _parsed_name, smtp_from = parseaddr(configured_from)
+            smtp_from = smtp_from or configured_from
+
+        if not smtp_from or "@" not in smtp_from:
+            raise RuntimeError(
+                "BREVO_SENDER_EMAIL must be set to the verified sender email address."
+            )
+
+        sender_name = (
+            os.getenv("BREVO_SENDER_NAME", "").strip()
+            or os.getenv("SMTP_FROM_NAME", "AgriSmart").strip()
+            or "AgriSmart"
+        )
+        payload = {
+            "sender": {"name": sender_name, "email": smtp_from},
+            "to": [{"email": to_email}],
+            "subject": subject,
+            "textContent": text_body,
+        }
+        req = urllib.request.Request(
+            "https://api.brevo.com/v3/smtp/email",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "api-key": brevo_api_key,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as response:
+                if response.status not in (200, 201, 202):
+                    raise RuntimeError(
+                        f"Brevo email API returned HTTP {response.status}."
+                    )
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(1000).decode("utf-8", errors="replace")
+            raise RuntimeError(
+                f"Brevo email API returned HTTP {exc.code}: {detail}"
+            ) from exc
+        return True
+
+    # Keep SMTP available for local development or deployments without Brevo.
     smtp_host = os.getenv("SMTP_HOST", "").strip()
     smtp_user = os.getenv("SMTP_USER", "").strip()
     smtp_pass = os.getenv("SMTP_PASSWORD", "").strip()
