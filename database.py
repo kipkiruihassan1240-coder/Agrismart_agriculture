@@ -548,7 +548,7 @@ def delete_unverified_user(user_id):
     cur = conn.cursor()
     p = ph(driver)
     cur.execute(
-        f"DELETE FROM password_reset_codes WHERE user_id = {p} AND channel = 'verify_email'",
+        f"DELETE FROM password_reset_codes WHERE user_id = {p} AND channel IN ('verify_email', 'verify_phone')",
         (int(user_id),)
     )
     cur.execute(
@@ -560,21 +560,22 @@ def delete_unverified_user(user_id):
     conn.close()
 
 
-def create_email_verification_code(user_id, destination, code_hash, expires_at):
-    """Store a verification code separately from password-reset codes."""
+def create_signup_verification_code(user_id, destination, code_hash, expires_at, channel="verify_email"):
+    """Store a signup verification code ('verify_email' or 'verify_phone') separately from password resets."""
+    db_channel = "verify_phone" if channel in ("phone", "verify_phone") else "verify_email"
     conn, driver = get_connection()
     cur = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     p = ph(driver)
     cur.execute(
-        f"UPDATE password_reset_codes SET used = 1 WHERE user_id = {p} AND channel = 'verify_email' AND used = 0",
+        f"UPDATE password_reset_codes SET used = 1 WHERE user_id = {p} AND channel IN ('verify_email', 'verify_phone') AND used = 0",
         (int(user_id),)
     )
     cur.execute(f"""
         INSERT INTO password_reset_codes
         (user_id, channel, destination, code_hash, attempts, expires_at, used, created_at)
-        VALUES ({p}, 'verify_email', {p}, {p}, 0, {p}, 0, {p})
-    """, (int(user_id), str(destination), str(code_hash), str(expires_at), now))
+        VALUES ({p}, {p}, {p}, {p}, 0, {p}, 0, {p})
+    """, (int(user_id), db_channel, str(destination), str(code_hash), str(expires_at), now))
     if driver == "sqlite":
         conn.commit()
     code_id = cur.lastrowid
@@ -582,13 +583,18 @@ def create_email_verification_code(user_id, destination, code_hash, expires_at):
     return code_id
 
 
+def create_email_verification_code(user_id, destination, code_hash, expires_at):
+    """Backward-compatible wrapper for creating an email signup verification code."""
+    return create_signup_verification_code(user_id, destination, code_hash, expires_at, channel="verify_email")
+
+
 def delete_email_verification_code(code_id):
-    """Remove a verification code when email delivery fails, so retries are not rate-limited."""
+    """Remove a signup verification code when delivery fails, so retries are not rate-limited."""
     conn, driver = get_connection()
     cur = conn.cursor()
     p = ph(driver)
     cur.execute(
-        f"DELETE FROM password_reset_codes WHERE id = {p} AND channel = 'verify_email'",
+        f"DELETE FROM password_reset_codes WHERE id = {p} AND channel IN ('verify_email', 'verify_phone')",
         (int(code_id),)
     )
     if driver == "sqlite":
@@ -597,19 +603,29 @@ def delete_email_verification_code(code_id):
 
 
 def email_verification_resend_status(user_id):
-    """Return count issued in the last hour and timestamp of the latest code."""
+    """Return count issued in the last hour plus timestamp and channel of the latest signup code."""
     conn, driver = get_connection()
     cur = conn.cursor()
     p = ph(driver)
     since = (datetime.now() - __import__("datetime").timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
     cur.execute(
         f"SELECT COUNT(*) AS total, MAX(created_at) AS latest FROM password_reset_codes "
-        f"WHERE user_id = {p} AND channel = 'verify_email' AND created_at >= {p}",
+        f"WHERE user_id = {p} AND channel IN ('verify_email', 'verify_phone') AND created_at >= {p}",
         (int(user_id), since)
     )
     row = cur.fetchone()
+    cur.execute(
+        f"SELECT channel, created_at FROM password_reset_codes "
+        f"WHERE user_id = {p} AND channel IN ('verify_email', 'verify_phone') ORDER BY id DESC LIMIT 1",
+        (int(user_id),)
+    )
+    latest_row = cur.fetchone()
     conn.close()
-    return dict(row) if row else {"total": 0, "latest": None}
+    res = dict(row) if row else {"total": 0, "latest": None}
+    res["latest_channel"] = latest_row["channel"] if latest_row else None
+    if latest_row and latest_row.get("created_at"):
+        res["latest"] = latest_row["created_at"]
+    return res
 
 
 def create_password_reset_code(user_id, channel, destination, code_hash, expires_at):
@@ -630,6 +646,33 @@ def create_password_reset_code(user_id, channel, destination, code_hash, expires
     cid = cur.lastrowid
     conn.close()
     return cid
+
+def get_latest_active_signup_code(user_id, channel=None):
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    p = ph(driver)
+    if channel in ("email", "verify_email"):
+        cur.execute(f"""
+            SELECT * FROM password_reset_codes
+            WHERE user_id = {p} AND channel = 'verify_email' AND used = 0
+            ORDER BY id DESC LIMIT 1
+        """, (int(user_id),))
+    elif channel in ("phone", "verify_phone"):
+        cur.execute(f"""
+            SELECT * FROM password_reset_codes
+            WHERE user_id = {p} AND channel = 'verify_phone' AND used = 0
+            ORDER BY id DESC LIMIT 1
+        """, (int(user_id),))
+    else:
+        cur.execute(f"""
+            SELECT * FROM password_reset_codes
+            WHERE user_id = {p} AND channel IN ('verify_email', 'verify_phone') AND used = 0
+            ORDER BY id DESC LIMIT 1
+        """, (int(user_id),))
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
 
 def get_latest_active_reset_code(user_id, channel=None):
     conn, driver = get_connection()

@@ -791,7 +791,7 @@ function switchAuthTab(mode) {
   if (title) {
     if (mode === "login") title.textContent = "Sign In to AgriSmart";
     else if (mode === "register") title.textContent = "Register AgriSmart Account";
-    else if (mode === "verify") title.textContent = "Verify Your Email Address";
+    else if (mode === "verify") title.textContent = "Verify Your Account";
     else title.textContent = (state.currentUser && state.currentUser.token) ? "Change Password via Code" : "Recover Forgotten Password";
   }
 
@@ -824,15 +824,56 @@ function selectRegisterRole(role) {
   refreshIcons();
 }
 
-function openEmailVerificationPane(email, deliveryPayload = {}) {
+function selectRegisterVerifyChannel(channel) {
+  const ch = channel === "phone" ? "phone" : "email";
+  const input = document.getElementById("regVerifyChannel");
+  if (input) input.value = ch;
+  const emailBtn = document.getElementById("regVerifyChannelEmailBtn");
+  const phoneBtn = document.getElementById("regVerifyChannelPhoneBtn");
+  const activeEmail = "p-2.5 rounded-xl border border-emerald-500 bg-emerald-950/60 text-left transition flex items-center gap-2";
+  const activePhone = "p-2.5 rounded-xl border border-harvest-500 bg-amber-950/40 text-left transition flex items-center gap-2";
+  const idleCls = "p-2.5 rounded-xl border border-emerald-950 bg-slate-950 text-left transition flex items-center gap-2 opacity-70 hover:opacity-100";
+  if (emailBtn) emailBtn.className = ch === "email" ? activeEmail : idleCls;
+  if (phoneBtn) phoneBtn.className = ch === "phone" ? activePhone : idleCls;
+  refreshIcons();
+}
+
+function openEmailVerificationPane(targetOrContact, deliveryPayload = {}) {
   const errBox = document.getElementById("verifyEmailErrorAlert");
   if (errBox) errBox.classList.add("hidden");
-  document.getElementById("verifyEmailTarget").value = email || "";
+
+  const contact = (targetOrContact && typeof targetOrContact === "object")
+    ? targetOrContact
+    : { email: String(targetOrContact || "").includes("@") ? targetOrContact : "", phone: !String(targetOrContact || "").includes("@") ? targetOrContact : "" };
+
+  const email = String(contact.email || document.getElementById("verifyEmailTarget")?.value || "").trim().toLowerCase();
+  const phone = String(contact.phone || document.getElementById("verifyPhoneTarget")?.value || "").trim();
+  const channel = deliveryPayload.channel === "phone" ? "phone" : (deliveryPayload.channel === "email" ? "email" : (phone && !email ? "phone" : "email"));
+
+  document.getElementById("verifyEmailTarget").value = email;
+  const phoneTargetEl = document.getElementById("verifyPhoneTarget");
+  if (phoneTargetEl) phoneTargetEl.value = phone;
+  const channelEl = document.getElementById("verifyAccountChannel");
+  if (channelEl) channelEl.value = channel;
   document.getElementById("verifyEmailCodeInput").value = "";
+
+  const headingEl = document.getElementById("verifyAccountHeading");
+  if (headingEl) headingEl.textContent = channel === "phone" ? "Verify Your Phone Number" : "Verify Your Email Address";
+
+  const labelEl = document.getElementById("verifyCodeLabel");
+  if (labelEl) labelEl.textContent = channel === "phone" ? "6-Digit SMS Verification Code *" : "6-Digit Email Verification Code *";
+
+  const switchBtn = document.getElementById("btnSwitchVerifyChannel");
+  if (switchBtn) {
+    const canSwitch = channel === "email" ? Boolean(phone) : Boolean(email);
+    switchBtn.classList.toggle("hidden", !canSwitch);
+    switchBtn.textContent = channel === "email" ? "Send to Phone instead" : "Send to Gmail instead";
+  }
 
   const sub = document.getElementById("verifyEmailSubtitle");
   if (sub) {
-    sub.textContent = deliveryPayload.message || `A 6-digit verification code was sent to ${deliveryPayload.email_masked || email}. Enter it below (expires in 10 minutes).`;
+    const destMask = deliveryPayload.destination_masked || (channel === "phone" ? (deliveryPayload.phone_masked || phone) : (deliveryPayload.email_masked || email));
+    sub.textContent = deliveryPayload.message || `A 6-digit verification code was sent to ${destMask}. Enter it below (expires in 10 minutes).`;
   }
 
   const devBox = document.getElementById("verifyEmailDevBox");
@@ -857,27 +898,35 @@ function openEmailVerificationPane(email, deliveryPayload = {}) {
   document.getElementById("verifyEmailCodeInput")?.focus();
 }
 
-async function resendEmailVerificationCode() {
-  const email = document.getElementById("verifyEmailTarget")?.value.trim().toLowerCase();
+function switchSignupVerificationChannel() {
+  const current = document.getElementById("verifyAccountChannel")?.value || "email";
+  const nextChannel = current === "email" ? "phone" : "email";
+  resendEmailVerificationCode(nextChannel);
+}
+
+async function resendEmailVerificationCode(overrideChannel = null) {
+  const email = document.getElementById("verifyEmailTarget")?.value.trim().toLowerCase() || "";
+  const phone = document.getElementById("verifyPhoneTarget")?.value.trim() || "";
+  const channel = overrideChannel || document.getElementById("verifyAccountChannel")?.value || "email";
   const errBox = document.getElementById("verifyEmailErrorAlert");
   const errMsg = document.getElementById("verifyEmailErrorMessage");
-  if (!email) return;
+  if (!email && !phone) return;
   if (errBox) errBox.classList.add("hidden");
 
   try {
     const res = await fetch(`${API_BASE}/api/auth/resend-verification`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email })
+      body: JSON.stringify({ channel, email, phone })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || "Could not resend the code.");
     if (data.already_verified) {
-      showToast("This email is already verified. Please sign in.");
+      showToast("This account is already verified. Please sign in.");
       switchAuthTab("login");
       return;
     }
-    openEmailVerificationPane(email, data);
+    openEmailVerificationPane({ email, phone }, data);
     showToast(data.message || "A new verification code was issued.");
   } catch (err) {
     if (errMsg) errMsg.textContent = err.message || "Could not resend verification code.";
@@ -887,7 +936,9 @@ async function resendEmailVerificationCode() {
 
 async function submitEmailVerificationCode(e) {
   if (e && e.preventDefault) e.preventDefault();
-  const email = document.getElementById("verifyEmailTarget")?.value.trim().toLowerCase();
+  const email = document.getElementById("verifyEmailTarget")?.value.trim().toLowerCase() || "";
+  const phone = document.getElementById("verifyPhoneTarget")?.value.trim() || "";
+  const channel = document.getElementById("verifyAccountChannel")?.value || "email";
   const code = document.getElementById("verifyEmailCodeInput")?.value.trim() || "";
   const errBox = document.getElementById("verifyEmailErrorAlert");
   const errMsg = document.getElementById("verifyEmailErrorMessage");
@@ -906,16 +957,16 @@ async function submitEmailVerificationCode(e) {
   }
 
   try {
-    const response = await fetch(`${API_BASE}/api/auth/verify-email`, {
+    const response = await fetch(`${API_BASE}/api/auth/verify-account`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, code })
+      body: JSON.stringify({ channel, email, phone, code })
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.detail || "Email verification failed.");
-    await finishAgriSmartSignIn(data, `Email verified! Welcome to AgriSmart, ${data.full_name}!`);
+    if (!response.ok) throw new Error(data.detail || "Account verification failed.");
+    await finishAgriSmartSignIn(data, `Account verified! Welcome to AgriSmart, ${data.full_name}!`);
   } catch (err) {
-    if (errMsg) errMsg.textContent = err.message || "Email verification failed. Please try again.";
+    if (errMsg) errMsg.textContent = err.message || "Verification failed. Please try again.";
     if (errBox) errBox.classList.remove("hidden");
   } finally {
     if (btn) {
@@ -966,16 +1017,17 @@ async function handleAuthLogin(e) {
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      if (errData.verification_required && errData.email) {
+      if (errData.verification_required && (errData.email || errData.phone)) {
+        const channel = errData.email ? "email" : "phone";
         const resend = await fetch(`${API_BASE}/api/auth/resend-verification`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: errData.email })
+          body: JSON.stringify({ channel, email: errData.email || "", phone: errData.phone || "" })
         });
         const resendData = await resend.json().catch(() => ({}));
         if (!resend.ok) throw new Error(resendData.detail || "Please request a verification code and try again.");
         clearLoginError();
-        openEmailVerificationPane(errData.email, resendData);
+        openEmailVerificationPane({ email: errData.email || "", phone: errData.phone || "" }, resendData);
         return;
       }
 
@@ -1022,6 +1074,7 @@ async function handleAuthRegister(e) {
   const entityName = document.getElementById("regEntityName").value.trim();
   const email = document.getElementById("regEmail")?.value.trim().toLowerCase() || "";
   const phone = document.getElementById("regPhone").value.trim();
+  const verificationChannel = document.getElementById("regVerifyChannel")?.value || "email";
   const locationName = document.getElementById("regLocationName").value.trim();
   const username = document.getElementById("regUsername").value.trim();
   const password = document.getElementById("regPassword").value.trim();
@@ -1062,6 +1115,7 @@ async function handleAuthRegister(e) {
         email,
         location_name: locationName,
         phone,
+        verification_channel: verificationChannel,
         username,
         password
       })
@@ -1073,7 +1127,7 @@ async function handleAuthRegister(e) {
     }
 
     const verification = await res.json();
-    openEmailVerificationPane(email, verification);
+    openEmailVerificationPane({ email, phone }, verification);
     showToast(verification.message || "Enter the 6-digit verification code to activate your account.");
   } catch (err) {
     console.error("Registration error:", err);

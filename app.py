@@ -8,7 +8,7 @@ AgriSmart Marketplace — Complete Flask Backend
 - Works 100% without Antigravity open
 """
 
-import os, re, sys, socket, time, subprocess, uuid, hmac, hashlib, secrets, smtplib, json, urllib.request
+import os, re, sys, socket, time, subprocess, uuid, hmac, hashlib, secrets, smtplib, json, base64, urllib.request, urllib.parse, urllib.error
 from email.message import EmailMessage
 from email.utils import formataddr, parseaddr
 from functools import wraps
@@ -461,14 +461,127 @@ def _send_smtp_email(subject, to_email, text_body):
                 pass
         raise first_err
 
+def _send_sms_message(to_phone, text_body, code=""):
+    """Send SMS via configured HTTPS gateway (Africa's Talking, Twilio, Brevo SMS, or webhook)."""
+    norm_phone = database.normalize_phone(to_phone)
+    if not norm_phone:
+        return False
+
+    # 1. Generic JSON SMS webhook (custom gateway / relay)
+    sms_webhook = os.getenv("SMS_WEBHOOK_URL", "").strip()
+    sms_token = os.getenv("SMS_WEBHOOK_TOKEN", "").strip()
+    if sms_webhook:
+        headers = {"Content-Type": "application/json"}
+        if sms_token:
+            headers["Authorization"] = f"Bearer {sms_token}"
+        payload = json.dumps({"to": norm_phone, "message": text_body, "code": code}).encode("utf-8")
+        req = urllib.request.Request(sms_webhook, data=payload, headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            if resp.status >= 400:
+                raise RuntimeError(f"SMS webhook returned HTTP {resp.status}.")
+        return True
+
+    # 2. Africa's Talking REST API (ideal for Kenyan +254 mobile numbers)
+    at_api_key = os.getenv("AT_API_KEY", "").strip()
+    at_username = os.getenv("AT_USERNAME", "").strip()
+    at_sender = os.getenv("AT_SENDER_ID", "").strip()
+    if at_api_key and at_username:
+        endpoint = (
+            "https://api.sandbox.africastalking.com/version1/messaging"
+            if at_username.lower() == "sandbox"
+            else "https://api.africastalking.com/version1/messaging"
+        )
+        form = {"username": at_username, "to": norm_phone, "message": text_body}
+        if at_sender:
+            form["from"] = at_sender
+        data = urllib.parse.urlencode(form).encode("utf-8")
+        req = urllib.request.Request(
+            endpoint,
+            data=data,
+            headers={
+                "apiKey": at_api_key,
+                "Accept": "application/json",
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                if resp.status >= 400:
+                    raise RuntimeError(f"Africa's Talking SMS returned HTTP {resp.status}.")
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(500).decode("utf-8", errors="replace")
+            raise RuntimeError(f"Africa's Talking SMS error HTTP {exc.code}: {detail}") from exc
+        return True
+
+    # 3. Twilio REST API
+    tw_sid = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
+    tw_token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
+    tw_from = os.getenv("TWILIO_FROM_NUMBER", "").strip()
+    if tw_sid and tw_token and tw_from:
+        auth_b64 = base64.b64encode(f"{tw_sid}:{tw_token}".encode("utf-8")).decode("ascii")
+        data = urllib.parse.urlencode({"To": norm_phone, "From": tw_from, "Body": text_body}).encode("utf-8")
+        req = urllib.request.Request(
+            f"https://api.twilio.com/2010-04-01/Accounts/{urllib.parse.quote(tw_sid)}/Messages.json",
+            data=data,
+            headers={
+                "Authorization": f"Basic {auth_b64}",
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                if resp.status >= 400:
+                    raise RuntimeError(f"Twilio SMS returned HTTP {resp.status}.")
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(500).decode("utf-8", errors="replace")
+            raise RuntimeError(f"Twilio SMS error HTTP {exc.code}: {detail}") from exc
+        return True
+
+    # 4. Brevo Transactional SMS API (only when explicitly enabled with SMS sender/flag)
+    brevo_api_key = os.getenv("BREVO_API_KEY", "").strip()
+    brevo_sms_sender = os.getenv("BREVO_SMS_SENDER", "").strip()
+    brevo_sms_enabled = os.getenv("BREVO_SMS_ENABLED", "false").strip().lower() in ("1", "true", "yes")
+    if brevo_api_key and (brevo_sms_sender or brevo_sms_enabled):
+        sender_tag = re.sub(r"[^A-Za-z0-9]", "", brevo_sms_sender or "AgriSmart")[:11] or "AgriSmart"
+        payload = json.dumps({
+            "sender": sender_tag,
+            "recipient": norm_phone,
+            "content": text_body,
+            "type": "transactional",
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.brevo.com/v3/transactionalSMS/sms",
+            data=payload,
+            headers={
+                "api-key": brevo_api_key,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                if resp.status not in (200, 201, 202):
+                    raise RuntimeError(f"Brevo SMS API returned HTTP {resp.status}.")
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(500).decode("utf-8", errors="replace")
+            raise RuntimeError(f"Brevo SMS API error HTTP {exc.code}: {detail}") from exc
+        return True
+
+    return False
+
+
 def _deliver_reset_code(user, channel, destination, code):
-    """Send 6-digit password reset code via configured SMTP/SMS gateway, or local dev preview."""
+    """Send 6-digit password reset code via configured email/SMS gateway, or local dev preview."""
     subject = "AgriSmart Password Reset Verification Code"
     text_body = (
         f"Hello {user.get('full_name') or user.get('username')},\n\n"
         f"Your AgriSmart password verification code is: {code}\n"
         f"This code expires in 10 minutes. If you did not request this, ignore this message.\n"
     )
+    sms_text = f"AgriSmart code: {code}. Valid for 10 minutes. Do not share."
     smtp_warning = None
     if channel == "email":
         try:
@@ -477,21 +590,17 @@ def _deliver_reset_code(user, channel, destination, code):
         except Exception as exc:
             if IS_PRODUCTION:
                 raise
-            smtp_warning = f"SMTP email delivery failed ({type(exc).__name__}). Using local verification preview."
+            smtp_warning = f"Email delivery failed ({type(exc).__name__}). Using local verification preview."
             print(f"[AUTH-OTP] {smtp_warning} Details: {exc}")
     elif channel == "phone":
-        sms_webhook = os.getenv("SMS_WEBHOOK_URL", "").strip()
-        sms_token = os.getenv("SMS_WEBHOOK_TOKEN", "").strip()
-        if sms_webhook:
-            headers = {"Content-Type": "application/json"}
-            if sms_token:
-                headers["Authorization"] = f"Bearer {sms_token}"
-            payload = json.dumps({"to": destination, "message": text_body, "code": code}).encode("utf-8")
-            req = urllib.request.Request(sms_webhook, data=payload, headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                if resp.status >= 400:
-                    raise RuntimeError(f"SMS gateway returned HTTP {resp.status}")
-            return {"delivery_mode": "sms"}
+        try:
+            if _send_sms_message(destination, sms_text, code=code):
+                return {"delivery_mode": "sms"}
+        except Exception as exc:
+            if IS_PRODUCTION:
+                raise
+            smtp_warning = f"SMS delivery failed ({type(exc).__name__}). Using local verification preview."
+            print(f"[AUTH-OTP] {smtp_warning} Details: {exc}")
 
     if IS_PRODUCTION:
         raise RuntimeError(f"Password reset {channel} delivery service is not configured.")
@@ -503,74 +612,110 @@ def _deliver_reset_code(user, channel, destination, code):
     return out
 
 
-def _deliver_email_verification_code(user, destination, code):
-    """Deliver a Gmail ownership code through configured SMTP, with dev preview fallback."""
-    subject = "Verify your AgriSmart email address"
-    body = (
-        f"Hello {user.get('full_name') or user.get('username')},\n\n"
-        f"Your AgriSmart email verification code is: {code}\n"
-        "This code expires in 10 minutes and can be used once.\n"
-        "If you did not create this account, you can ignore this email.\n"
-    )
+def _deliver_signup_verification_code(user, channel, destination, code):
+    """Deliver a signup verification code via Email (Brevo/SMTP) or Phone (SMS), with dev preview fallback."""
+    channel = "phone" if channel == "phone" else "email"
     smtp_warning = None
-    try:
-        if _send_smtp_email(subject, destination, body):
-            return {"delivery_mode": "email"}
-    except Exception as exc:
+    if channel == "phone":
+        sms_text = f"AgriSmart verification code: {code}. Valid for 10 minutes."
+        try:
+            if _send_sms_message(destination, sms_text, code=code):
+                return {"delivery_mode": "sms"}
+        except Exception as exc:
+            if IS_PRODUCTION:
+                raise
+            smtp_warning = (
+                "SMS gateway is not configured or could not deliver to your phone. "
+                "Use the 6-digit code shown below or switch to Email verification."
+            )
+            print(f"[AUTH-VERIFY] SMS failed ({exc}); falling back to local preview for {destination}: {code}")
         if IS_PRODUCTION:
-            raise
-        smtp_warning = (
-            "Email server could not send to your inbox (check SMTP_PASSWORD in .env — Gmail requires a 16-character App Password). "
-            "Use the 6-digit code shown below to verify your account."
+            raise RuntimeError(
+                "SMS verification is not configured on the server yet (set AT_API_KEY/AT_USERNAME, TWILIO_*, BREVO_SMS_SENDER, or SMS_WEBHOOK_URL). Please choose Email verification instead."
+            )
+    else:
+        subject = "Verify your AgriSmart account"
+        body = (
+            f"Hello {user.get('full_name') or user.get('username')},\n\n"
+            f"Your AgriSmart verification code is: {code}\n"
+            "This code expires in 10 minutes and can be used once.\n"
+            "If you did not create this account, you can ignore this email.\n"
         )
-        print(f"[AUTH-VERIFY] SMTP failed ({exc}); falling back to local preview for {destination}: {code}")
+        try:
+            if _send_smtp_email(subject, destination, body):
+                return {"delivery_mode": "email"}
+        except Exception as exc:
+            if IS_PRODUCTION:
+                raise
+            smtp_warning = (
+                "Email server could not send to your inbox (check SMTP_PASSWORD in .env or BREVO_API_KEY). "
+                "Use the 6-digit code shown below to verify your account."
+            )
+            print(f"[AUTH-VERIFY] SMTP failed ({exc}); falling back to local preview for {destination}: {code}")
+        if IS_PRODUCTION:
+            raise RuntimeError("Email verification service is not configured.")
 
-    if IS_PRODUCTION:
-        raise RuntimeError("Email verification SMTP service is not configured.")
-
-    print(f"[AUTH-VERIFY] Code for '{user.get('username')}' sent to {destination}: {code}")
+    print(f"[AUTH-VERIFY] Code for '{user.get('username')}' via {channel} ({destination}): {code}")
     out = {"delivery_mode": "local_preview", "dev_code": code}
     if smtp_warning:
         out["smtp_warning"] = smtp_warning
     return out
 
 
-def _issue_email_verification_code(user, enforce_limits=False):
-    destination = str(user.get("email") or "").strip().lower()
-    if not destination:
-        return None, (jsonify({"detail": "This account has no email address to verify."}), 400)
+def _issue_signup_verification_code(user, channel="email", enforce_limits=False):
+    channel = "phone" if str(channel or "").strip().lower() == "phone" else "email"
+    if channel == "phone":
+        destination = str(user.get("phone") or "").strip()
+        if not destination:
+            return None, (jsonify({"detail": "This account has no phone number to verify."}), 400)
+    else:
+        destination = str(user.get("email") or "").strip().lower()
+        if not destination:
+            return None, (jsonify({"detail": "This account has no email address to verify."}), 400)
 
+    db_channel = "verify_phone" if channel == "phone" else "verify_email"
     if enforce_limits:
         status = database.email_verification_resend_status(user["id"])
-        if int(status.get("total") or 0) >= 4:
-            return None, (jsonify({"detail": "You have reached the email-code limit. Try again after one hour."}), 429)
+        if int(status.get("total") or 0) >= 6:
+            return None, (jsonify({"detail": "You have reached the verification-code limit. Try again after one hour."}), 429)
         latest = status.get("latest")
-        if latest:
+        latest_channel = status.get("latest_channel")
+        if latest and latest_channel == db_channel:
             try:
                 last_sent = datetime.strptime(str(latest), "%Y-%m-%d %H:%M:%S")
-                if datetime.now() - last_sent < timedelta(seconds=60):
-                    return None, (jsonify({"detail": "Please wait at least 60 seconds before requesting another code."}), 429)
+                if datetime.now() - last_sent < timedelta(seconds=30):
+                    return None, (jsonify({"detail": "Please wait at least 30 seconds before requesting another code on this channel."}), 429)
             except ValueError:
                 pass
 
     code = f"{secrets.randbelow(900000) + 100000}"
     expires_at = (datetime.now() + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
     code_hash = _hash_reset_code(user["id"], code)
-    code_id = database.create_email_verification_code(user["id"], destination, code_hash, expires_at)
+    code_id = database.create_signup_verification_code(user["id"], destination, code_hash, expires_at, channel=db_channel)
     try:
-        delivery = _deliver_email_verification_code(user, destination, code)
+        delivery = _deliver_signup_verification_code(user, channel, destination, code)
     except Exception as exc:
         database.delete_email_verification_code(code_id)
-        print(f"[AUTH-VERIFY] Email delivery failed: {exc}")
-        return None, (jsonify({"detail": "Could not send the verification email. Check SMTP settings and try again."}), 503)
+        print(f"[AUTH-VERIFY] {channel} delivery failed: {exc}")
+        detail = str(exc) if "SMS verification is not configured" in str(exc) else (
+            f"Could not send the verification code via {channel}. Check your settings or try the other verification option."
+        )
+        return None, (jsonify({"detail": detail}), 503)
 
+    email_val = str(user.get("email") or "").strip().lower()
+    phone_val = str(user.get("phone") or "").strip()
+    masked_dest = _mask_phone(destination) if channel == "phone" else _mask_email(destination)
+    channel_label = "phone number (SMS)" if channel == "phone" else "Gmail address"
     result = {
         "ok": True,
         "verification_required": True,
-        "email_masked": _mask_email(destination),
+        "channel": channel,
+        "destination_masked": masked_dest,
+        "email_masked": _mask_email(email_val) if email_val else "",
+        "phone_masked": _mask_phone(phone_val) if phone_val else "",
         "expires_in_minutes": 10,
-        "delivery_mode": delivery.get("delivery_mode", "email"),
-        "message": f"A 6-digit verification code was sent to {_mask_email(destination)}."
+        "delivery_mode": delivery.get("delivery_mode", "sms" if channel == "phone" else "email"),
+        "message": f"A 6-digit verification code was sent to your {channel_label} ({masked_dest})."
     }
     if not IS_PRODUCTION and delivery.get("dev_code"):
         result["dev_code"] = delivery["dev_code"]
@@ -579,25 +724,53 @@ def _issue_email_verification_code(user, enforce_limits=False):
     return result, None
 
 
+def _issue_email_verification_code(user, enforce_limits=False):
+    return _issue_signup_verification_code(user, channel="email", enforce_limits=enforce_limits)
+
+
+def _resolve_signup_user_from_payload(data):
+    identifier = str(data.get("identifier", "")).strip()
+    email = str(data.get("email", "")).strip().lower()
+    phone = str(data.get("phone", "")).strip()
+
+    if email:
+        err = validate_email_input(email, required=True)
+        if err:
+            return None, err
+        return database.get_user_by_email(email), None
+    if phone:
+        return database.get_user_by_phone(phone), None
+    if identifier:
+        if "@" in identifier:
+            err = validate_email_input(identifier, required=True)
+            if err:
+                return None, err
+            return database.get_user_by_email(identifier.lower()), None
+        return database.get_user_by_phone(identifier) or database.get_user_by_username(identifier), None
+    return None, "Provide your registered email address or phone number."
+
+
 @app.route("/api/auth/verify-email", methods=["POST"])
+@app.route("/api/auth/verify-account", methods=["POST"])
 @limiter.limit("10 per 15 minutes")
 def auth_verify_email():
     data = request.get_json(force=True, silent=True) or {}
-    email = str(data.get("email", "")).strip().lower()
     code = re.sub(r"\D", "", str(data.get("code", "")).strip())
-    email_err = validate_email_input(email, required=True)
-    if email_err:
-        return jsonify({"detail": email_err}), 400
+    channel = str(data.get("channel", "")).strip().lower() or None
+    user, err_msg = _resolve_signup_user_from_payload(data)
+    if err_msg:
+        return jsonify({"detail": err_msg}), 400
     if not re.fullmatch(r"\d{6}", code):
-        return jsonify({"detail": "Enter the 6-digit code sent to your Gmail address."}), 400
+        return jsonify({"detail": "Enter the 6-digit verification code sent to your email or phone."}), 400
 
-    user = database.get_user_by_email(email)
     if not user:
-        return jsonify({"detail": "Invalid email or verification code."}), 400
+        return jsonify({"detail": "Invalid account details or verification code."}), 400
     if int(user.get("email_verified", 1) or 0) == 1:
-        return jsonify({"detail": "This email address is already verified. Please sign in normally."}), 400
+        return jsonify({"detail": "This account is already verified. Please sign in normally."}), 400
 
-    rec = database.get_latest_active_reset_code(user["id"], channel="verify_email")
+    rec = database.get_latest_active_signup_code(user["id"], channel=channel)
+    if not rec and channel:
+        rec = database.get_latest_active_signup_code(user["id"])
     if not rec:
         return jsonify({"detail": "No active code found. Please request a new verification code."}), 400
     try:
@@ -633,16 +806,17 @@ def auth_verify_email():
 @limiter.limit("6 per hour")
 def auth_resend_email_verification():
     data = request.get_json(force=True, silent=True) or {}
-    email = str(data.get("email", "")).strip().lower()
-    email_err = validate_email_input(email, required=True)
-    if email_err:
-        return jsonify({"detail": email_err}), 400
-    user = database.get_user_by_email(email)
+    channel = str(data.get("channel", "")).strip().lower()
+    if channel not in ("email", "phone"):
+        channel = "phone" if (not data.get("email") and data.get("phone")) else "email"
+    user, err_msg = _resolve_signup_user_from_payload(data)
+    if err_msg:
+        return jsonify({"detail": err_msg}), 400
     if not user:
         return jsonify({"ok": True, "message": "If the account exists and needs verification, a code will be sent."}), 200
     if int(user.get("email_verified", 1) or 0) == 1:
-        return jsonify({"ok": True, "already_verified": True, "message": "This email address is already verified."}), 200
-    payload, err = _issue_email_verification_code(user, enforce_limits=True)
+        return jsonify({"ok": True, "already_verified": True, "message": "This account is already verified."}), 200
+    payload, err = _issue_signup_verification_code(user, channel=channel, enforce_limits=True)
     if err:
         return err
     return jsonify(payload), 200
@@ -660,6 +834,9 @@ def auth_register():
     location    = str(data.get("location_name","")).strip()
     phone_raw   = str(data.get("phone",       "")).strip()
     email_raw   = str(data.get("email",       "")).strip().lower()
+    verification_channel = str(data.get("verification_channel") or data.get("channel") or "email").strip().lower()
+    if verification_channel not in ("email", "phone"):
+        verification_channel = "email"
 
     if not username or not password or not full_name:
         return jsonify({"detail": "username, password, and full_name are required."}), 400
@@ -704,7 +881,7 @@ def auth_register():
         phone=norm_phone,
         email=email_raw
     )
-    payload, err = _issue_email_verification_code(user, enforce_limits=False)
+    payload, err = _issue_signup_verification_code(user, channel=verification_channel, enforce_limits=False)
     if err:
         database.delete_unverified_user(user["id"])
         return err
@@ -729,9 +906,10 @@ def auth_login():
         return jsonify({"detail": "Invalid username or password."}), 401
     if int(user.get("email_verified", 1) or 0) != 1:
         return jsonify({
-            "detail": "Please verify your Gmail address before signing in. A new code can be requested.",
+            "detail": "Please verify your account via Email or Phone before signing in.",
             "verification_required": True,
-            "email": user.get("email", "")
+            "email": user.get("email", ""),
+            "phone": user.get("phone", "")
         }), 403
 
     # Upgrade legacy unsalted SHA-256 hashes after a successful login.
