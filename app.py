@@ -26,6 +26,7 @@ from io import BytesIO
 from flask import Flask, request, jsonify, send_from_directory, Response
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 
 import database, price_engine, matching_engine, seed_data
@@ -46,6 +47,7 @@ ALLOWED_EXT = {"jpg", "jpeg", "png", "gif", "webp"}
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 app = Flask(__name__, static_folder=STATIC_DIR)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 APP_ENV = os.getenv("APP_ENV", "development").lower()
 IS_PRODUCTION = APP_ENV == "production"
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # 5 MB upload cap
@@ -239,11 +241,45 @@ def upload_photo():
     except Exception:
         return jsonify({"detail": "The uploaded file is not a valid image or its extension does not match its content."}), 400
     fname = f"{uuid.uuid4().hex}.{ext}"
+    mime_map = {
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "png": "image/png",
+        "webp": "image/webp",
+        "gif": "image/gif",
+    }
+    mime_type = mime_map.get(ext, "image/jpeg")
+    try:
+        database.save_uploaded_image(fname, mime_type, raw)
+    except Exception as exc:
+        print(f"[UPLOAD] Could not persist image to database: {exc}")
     save_path = os.path.join(UPLOAD_DIR, fname)
-    with open(save_path, "wb") as out:
-        out.write(raw)
-    url = f"/static/uploads/{fname}"
+    try:
+        with open(save_path, "wb") as out:
+            out.write(raw)
+    except OSError:
+        pass
+    url = f"/api/uploads/{fname}"
     return jsonify({"url": url, "filename": fname}), 200
+
+@app.route("/api/uploads/<path:filename>")
+def serve_uploaded_photo(filename):
+    """Serve uploaded photos from DB first (persists on Render), then local disk."""
+    safe = secure_filename(os.path.basename(str(filename or "")))
+    if not safe:
+        return jsonify({"detail": "Image not found"}), 404
+    try:
+        img_rec = database.get_uploaded_image(safe)
+        if img_rec and img_rec.get("image_data"):
+            resp = Response(img_rec["image_data"], mimetype=img_rec.get("mime_type") or "image/jpeg")
+            resp.headers["Cache-Control"] = "public, max-age=86400"
+            return resp
+    except Exception as exc:
+        print(f"[UPLOAD] DB read error for {safe}: {exc}")
+    local_path = os.path.join(UPLOAD_DIR, safe)
+    if os.path.isfile(local_path):
+        return send_from_directory(UPLOAD_DIR, safe)
+    return jsonify({"detail": "Image not found"}), 404
 
 @app.route("/<path:filename>")
 def serve_root_static(filename):
@@ -260,9 +296,10 @@ def serve_root_static(filename):
 @app.route("/api/system/status")
 def system_status():
     driver = database.get_active_driver()
-    db_desc = ("XAMPP MySQL (agrismart_db)"
-               if driver == "mysql"
-               else "Local SQLite (agri_marketplace.db)")
+    if driver == "mysql":
+        db_desc = "Cloud MySQL / TiDB (agrismart_db)" if IS_PRODUCTION else "MySQL (agrismart_db)"
+    else:
+        db_desc = "Local SQLite (agri_marketplace.db)"
     return jsonify({
         "status": "online",
         "framework": "Flask 3.x",
@@ -346,10 +383,15 @@ def validate_email_input(raw, required=True):
         return "Please enter a valid Gmail address ending exactly with @gmail.com."
     return None
 
-def validate_phone_input(raw, required=False):
+def validate_phone_input(raw, required=False, allow_e164=False):
     s = str(raw or "").strip()
     if not s:
         return "Phone number is required." if required else None
+    if allow_e164:
+        compact = re.sub(r"[\s\-()]", "", s)
+        if re.fullmatch(r"(?:\+?254|0)(?:7|1)\d{8}", compact):
+            return None
+        return "Enter a valid Kenyan mobile number (e.g. 0712345678 or +254712345678)."
     if not re.fullmatch(r"(?:07|01)\d{8}", s):
         return "Enter a valid Kenyan mobile number: exactly 10 digits starting with 07 or 01. Do not use spaces, +254, or letters."
     return None
@@ -1217,6 +1259,12 @@ def get_commodities():
         return jsonify(created), 201
 
     items = database.get_all_commodities()
+    if len(items) < len(COMMODITY_CATALOG):
+        try:
+            database.ensure_default_commodities()
+            items = database.get_all_commodities()
+        except Exception:
+            pass
     return jsonify(items if items else COMMODITY_CATALOG)
 
 # ==========================================================================
@@ -1240,7 +1288,7 @@ def listings_endpoint():
             return jsonify({"detail": "quantity_kg and unit_price must be valid numbers."}), 400
         if qty <= 0 or price <= 0:
             return jsonify({"detail": "quantity_kg and unit_price must be greater than zero."}), 400
-        phone_err = validate_phone_input(data.get("phone", ""), required=False)
+        phone_err = validate_phone_input(data.get("phone", ""), required=False, allow_e164=True)
         if phone_err:
             return jsonify({"detail": phone_err}), 400
         if not data.get("category"):
@@ -1248,7 +1296,7 @@ def listings_endpoint():
             data["category"] = (existing_comm["category"] if existing_comm else CROP_CATEGORY_MAP.get(crop.lower(), "Grains"))
         data["user_id"] = request.current_user["id"]
         data["farmer_name"] = request.current_user.get("full_name") or data.get("farmer_name", "Producer")
-        data["phone"] = request.current_user.get("phone") or data.get("phone", "")
+        data["phone"] = str(data.get("phone", "")).strip() or request.current_user.get("phone", "")
         # Auto-register newly published product into commodities catalog
         database.register_commodity(
             crop_name=crop,
@@ -1366,7 +1414,7 @@ def _safe_photo_url(raw):
     val = str(raw or "").strip()
     if not val:
         return ""
-    if val.startswith(("/static/uploads/", "/static/images/")):
+    if val.startswith(("/api/uploads/", "/static/uploads/", "/static/images/")):
         return val
     return ""
 
@@ -1413,7 +1461,7 @@ def livestock_endpoint():
             return jsonify({"detail": "weight_kg cannot be negative."}), 400
 
         phone_input = str(data.get("phone", "")).strip()
-        phone_err = validate_phone_input(phone_input, required=False)
+        phone_err = validate_phone_input(phone_input, required=False, allow_e164=True)
         if phone_err:
             return jsonify({"detail": phone_err}), 400
 
@@ -1535,7 +1583,7 @@ def livestock_detail(livestock_id):
                 updates[str_field] = str(data[str_field]).strip()
 
         if "phone" in data:
-            p_err = validate_phone_input(data["phone"], required=False)
+            p_err = validate_phone_input(data["phone"], required=False, allow_e164=True)
             if p_err:
                 return jsonify({"detail": p_err}), 400
             updates["phone"] = str(data["phone"]).strip()
@@ -1673,12 +1721,12 @@ def buyers_endpoint():
             return jsonify({"detail": "target_quantity_kg and max_budget_per_kg must be valid numbers."}), 400
         if qty <= 0 or budget <= 0:
             return jsonify({"detail": "target_quantity_kg and max_budget_per_kg must be greater than zero."}), 400
-        phone_err = validate_phone_input(data.get("phone", ""), required=False)
+        phone_err = validate_phone_input(data.get("phone", ""), required=False, allow_e164=True)
         if phone_err:
             return jsonify({"detail": phone_err}), 400
         data["user_id"] = request.current_user["id"]
         data["buyer_name"] = request.current_user.get("entity_name") or request.current_user.get("full_name") or data.get("buyer_name", "Buyer")
-        data["phone"] = request.current_user.get("phone") or data.get("phone", "")
+        data["phone"] = str(data.get("phone", "")).strip() or request.current_user.get("phone", "")
         created = database.create_buyer(data)
         return jsonify(created), 201
 
@@ -1820,12 +1868,14 @@ def confirm_order():
     if listing.get("status") != "available" or float(listing.get("quantity_kg", 0)) <= 0:
         return jsonify({"detail": "This produce batch is no longer available."}), 400
 
-    # Resolve buyer (prioritize explicit buyer_id or the logged-in buyer's own posted tender)
+    # Resolve optional matching buyer tender owned by the signed-in buyer
     buyer = None
     if buyer_id:
-        buyer = database.get_buyer_by_id(int(buyer_id))
-        if buyer and str(buyer.get("user_id")) != str(request.current_user["id"]):
-            return jsonify({"detail": "You can only order using your own buyer tender."}), 403
+        candidate = database.get_buyer_by_id(int(buyer_id))
+        if candidate:
+            if str(candidate.get("user_id")) != str(request.current_user["id"]):
+                return jsonify({"detail": "You can only order using your own buyer tender."}), 403
+            buyer = candidate
     if not buyer:
         candidates = database.get_all_buyers(crop=listing.get("crop_name"))
         own_candidates = [b for b in candidates if str(b.get("user_id")) == str(request.current_user["id"])]
@@ -1834,24 +1884,25 @@ def confirm_order():
         else:
             own_any = database.get_buyers_by_user(request.current_user["id"])
             buyer = own_any[0] if own_any else None
-    if not buyer:
-        return jsonify({"detail": "Create a buyer tender before placing an order."}), 400
 
-    b_id = buyer["id"] if buyer else 1
-    if request.current_user["role"] == "buyer":
-        buyer_name = (
-            (buyer["buyer_name"] if buyer and str(buyer.get("user_id")) == str(request.current_user["id"]) else None)
-            or request.current_user.get("entity_name")
-            or request.current_user.get("full_name")
-            or "Verified Buyer"
-        )
-    else:
-        buyer_name = buyer["buyer_name"] if buyer else "Open Market Buyer"
-    dist_km    = 50.0
-
+    b_id = int(buyer["id"]) if buyer else 0
+    buyer_name = (
+        (buyer["buyer_name"] if buyer else None)
+        or request.current_user.get("entity_name")
+        or request.current_user.get("full_name")
+        or request.current_user.get("username")
+        or "Verified Buyer"
+    )
+    dist_km = 0.0
     if buyer:
         _, breakdown = matching_engine.matching_engine.evaluate_pair(listing, buyer)
-        dist_km = breakdown.get("distance_km", 50.0)
+        if breakdown.get("distance_km") is not None:
+            dist_km = float(breakdown["distance_km"])
+    if dist_km == 0.0:
+        farmer_coords = _valid_coords(listing.get("latitude"), listing.get("longitude"))
+        buyer_coords = _valid_coords(data.get("buyer_latitude"), data.get("buyer_longitude"))
+        if farmer_coords and buyer_coords:
+            dist_km = matching_engine.haversine_distance_km(*farmer_coords, *buyer_coords)
 
     avail_qty   = float(listing.get("quantity_kg", 5000))
     final_qty   = float(qty)   if qty   and float(qty)   > 0 else avail_qty

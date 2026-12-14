@@ -407,6 +407,17 @@ def init_db():
         created_at  VARCHAR(50)  NOT NULL
     ){ENGINE}""")
 
+    # ── Persistent Uploaded Images (survives Render ephemeral disk restarts) ─
+    blob_col = "LONGBLOB" if driver == "mysql" else "BLOB"
+    cur.execute(f"""
+    CREATE TABLE IF NOT EXISTS uploaded_images (
+        id          {AI},
+        filename    VARCHAR(160) UNIQUE NOT NULL,
+        mime_type   VARCHAR(80)  NOT NULL DEFAULT 'image/jpeg',
+        image_data  {blob_col}   NOT NULL,
+        created_at  VARCHAR(50)  NOT NULL
+    ){ENGINE}""")
+
     # ── Migrations: add new columns to existing tables ───────────────────────
     new_cols = [
         ("users",    "email_verified", "TINYINT(1) NOT NULL DEFAULT 1" if driver == "mysql" else "INTEGER NOT NULL DEFAULT 1"),
@@ -431,6 +442,7 @@ def init_db():
     if driver == "sqlite":
         conn.commit()
     conn.close()
+    ensure_default_commodities()
     print(f"[DB] Tables ready on {driver.upper()}.")
 
 # ==========================================================================
@@ -1266,6 +1278,81 @@ def count_unread_notifications(user_id):
 # ==========================================================================
 #  COMMODITIES / REGISTERED PRODUCTS
 # ==========================================================================
+
+DEFAULT_COMMODITIES_CATALOG = [
+    ("Wheat",           "Grains",     0.32),
+    ("Basmati Rice",    "Grains",     0.95),
+    ("Yellow Corn",    "Grains",     0.24),
+    ("Organic Soybean", "Oilseeds",   0.72),
+    ("Fresh Tomato",    "Vegetables", 0.42),
+    ("Red Onion",       "Vegetables", 0.38),
+    ("Russet Potato",   "Vegetables", 0.28),
+    ("Alphonso Mango",  "Fruits",     2.85),
+    ("Arabica Coffee",  "Commercial", 4.35),
+    ("Cotton",          "Commercial", 1.18),
+    ("Sugarcane",       "Commercial", 0.08),
+    ("Cassava",         "Roots",      0.15),
+    ("Groundnuts",      "Oilseeds",   0.65),
+    ("Maize",           "Grains",     0.22),
+    ("Avocado",         "Fruits",     1.80),
+]
+
+def ensure_default_commodities():
+    """Ensure baseline market commodities exist in DB even when demo seeding is off."""
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT LOWER(crop_name) AS low_name FROM commodities")
+    existing = {dict(row).get("low_name") for row in cur.fetchall() if dict(row).get("low_name")}
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    p = ph(driver)
+    inserted = False
+    for name, cat, price in DEFAULT_COMMODITIES_CATALOG:
+        if name.lower() in existing:
+            continue
+        try:
+            cur.execute(
+                f"INSERT INTO commodities (crop_name, category, unit, base_price, created_by, created_at) "
+                f"VALUES ({p},{p},{p},{p},NULL,{p})",
+                (name, cat, "kg", float(price), now)
+            )
+            inserted = True
+        except Exception:
+            pass
+    if inserted and driver == "sqlite":
+        conn.commit()
+    conn.close()
+
+def save_uploaded_image(filename, mime_type, raw_bytes):
+    """Store an uploaded photo in the database so it persists across cloud restarts."""
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    p = ph(driver)
+    payload = raw_bytes if driver == "mysql" else sqlite3.Binary(raw_bytes)
+    cur.execute(
+        f"INSERT INTO uploaded_images (filename, mime_type, image_data, created_at) VALUES ({p},{p},{p},{p})",
+        (str(filename), str(mime_type), payload, now)
+    )
+    if driver == "sqlite":
+        conn.commit()
+    conn.close()
+
+def get_uploaded_image(filename):
+    """Retrieve a stored photo blob from the database."""
+    conn, driver = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        f"SELECT filename, mime_type, image_data FROM uploaded_images WHERE filename = {ph(driver)}",
+        (str(filename),)
+    )
+    row = cur.fetchone()
+    conn.close()
+    if not row:
+        return None
+    d = dict(row)
+    if isinstance(d.get("image_data"), memoryview):
+        d["image_data"] = bytes(d["image_data"])
+    return d
 
 def get_all_commodities():
     conn, driver = get_connection()

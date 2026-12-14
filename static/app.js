@@ -99,6 +99,23 @@ function sanitizePhoneInput(input) {
   input.value = input.value.replace(/\D/g, "").slice(0, 10);
 }
 
+function sanitizeOptionalContactPhone(input) {
+  if (!input) return;
+  const raw = String(input.value || "");
+  const hasPlus = raw.startsWith("+");
+  const digits = raw.replace(/\D/g, "").slice(0, 12);
+  input.value = (hasPlus ? "+" : "") + digits;
+}
+
+function formatLocalKenyanPhone(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("254") && digits.length === 12) {
+    return "0" + digits.slice(3);
+  }
+  return String(raw || "").trim();
+}
+
 function validateEmailAddress(raw, required = true) {
   const s = String(raw || "").trim().toLowerCase();
   if (!s) {
@@ -113,10 +130,17 @@ function validateEmailAddress(raw, required = true) {
   return null;
 }
 
-function validatePhoneNumber(raw, required = false) {
+function validatePhoneNumber(raw, required = false, allowE164 = false) {
   const s = String(raw || "").trim();
   if (!s) {
     return required ? "Phone number is required." : null;
+  }
+  if (allowE164) {
+    const compact = s.replace(/[\s\-()]/g, "");
+    if (/^(?:\+?254|0)[17]\d{8}$/.test(compact)) {
+      return null;
+    }
+    return "Enter a valid Kenyan mobile number (e.g. 0712345678 or +254712345678).";
   }
   if (!/^(07|01)\d{8}$/.test(s)) {
     return "Enter a valid Kenyan mobile number: exactly 10 digits starting with 07 or 01. Use digits only, without spaces or +254.";
@@ -217,10 +241,15 @@ function initGeolocation() {
   refreshLiveLocation(false);
 }
 
-// Resolve a fresh GPS fix before creating a listing or buyer tender.
+// Resolve a fresh GPS fix (or fall back to cached coordinates on desktop browsers).
 function ensureFreshGPS() {
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error("This browser does not support GPS location."));
+    if (!navigator.geolocation) {
+      if (state.userLat != null && state.userLng != null) {
+        return resolve({ latitude: state.userLat, longitude: state.userLng, location_name: state.userLocationName });
+      }
+      return reject(new Error("This browser does not support GPS location."));
+    }
     updateLiveLocationBadge("Getting GPS location...");
     navigator.geolocation.getCurrentPosition(async (pos) => {
       state.userLat = pos.coords.latitude;
@@ -229,10 +258,15 @@ function ensureFreshGPS() {
       updateLiveLocationBadge(`Live GPS: ${state.userLocationName}`);
       resolve({ latitude: state.userLat, longitude: state.userLng, location_name: state.userLocationName });
     }, (err) => {
-      const msg = err.code === 1 ? "GPS permission was denied. Allow location access in your browser and try again." : "Could not get your GPS position. Move outdoors or retry.";
+      if (state.userLat != null && state.userLng != null) {
+        return resolve({ latitude: state.userLat, longitude: state.userLng, location_name: state.userLocationName });
+      }
+      const msg = err.code === 1
+        ? "GPS permission was denied; saving with your entered location name."
+        : "Could not lock GPS right now; saving with your entered location name.";
       updateLiveLocationBadge("Live Location: GPS unavailable");
       reject(new Error(msg));
-    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
   });
 }
 
@@ -548,8 +582,12 @@ function switchTab(tabId) {
 
   // Refresh icons and charts if needed
   refreshIcons();
-  if (tabId === "pricing" && state.chartInstance) {
-    state.chartInstance.resize();
+  if (tabId === "pricing") {
+    if (state.chartInstance) {
+      requestAnimationFrame(() => state.chartInstance.resize());
+    } else if (state.commodities && state.commodities.length > 0) {
+      loadPricingData(state.activePricingCrop || state.commodities[0].crop_name);
+    }
   }
 }
 
@@ -576,7 +614,7 @@ function prefillUserForms() {
     if (fnInput && user.full_name) fnInput.value = user.full_name;
     if (farmInput && user.entity_name) farmInput.value = user.entity_name;
     if (locInput) locInput.value = state.userLocationName || user.location_name || "";
-    if (phoneInput && user.phone) phoneInput.value = user.phone;
+    if (phoneInput && user.phone) phoneInput.value = formatLocalKenyanPhone(user.phone);
 
     const lvSeller = document.getElementById("lvSellerName");
     const lvFarm = document.getElementById("lvFarmName");
@@ -585,7 +623,7 @@ function prefillUserForms() {
     if (lvSeller && user.full_name) lvSeller.value = user.full_name;
     if (lvFarm && user.entity_name) lvFarm.value = user.entity_name;
     if (lvLoc && !lvLoc.value.trim()) lvLoc.value = state.userLocationName || user.location_name || "";
-    if (lvPhone && user.phone && !lvPhone.value.trim()) lvPhone.value = user.phone;
+    if (lvPhone && user.phone && !lvPhone.value.trim()) lvPhone.value = formatLocalKenyanPhone(user.phone);
   }
   if (user.role === "buyer" || user.role === "admin") {
     const bnInput = document.getElementById("brBuyerName");
@@ -593,7 +631,7 @@ function prefillUserForms() {
     const bphoneInput = document.getElementById("brPhone");
     if (bnInput && (user.entity_name || user.full_name)) bnInput.value = user.entity_name || user.full_name;
     if (blocInput) blocInput.value = state.userLocationName || user.location_name || "";
-    if (bphoneInput && user.phone) bphoneInput.value = user.phone;
+    if (bphoneInput && user.phone) bphoneInput.value = formatLocalKenyanPhone(user.phone);
   }
   if (!state.userLat && user.location_name) {
     updateLiveLocationBadge(`Live Location: ${user.location_name}`);
@@ -983,6 +1021,16 @@ async function finishAgriSmartSignIn(user, welcomeMessage) {
   updateAuthUI();
   await loadInitialData();
   showToast(welcomeMessage || `Welcome, ${user.full_name}!`);
+  const requestedTab = new URLSearchParams(window.location.search).get("tab");
+  const validTabs = new Set(["hub", "marketplace", "livestock", "matchmaker", "pricing", "farmer", "buyer", "orders", "messages"]);
+  if (requestedTab && validTabs.has(requestedTab)) {
+    const blockedFarmer = requestedTab === "farmer" && user.role === "buyer";
+    const blockedBuyer = requestedTab === "buyer" && user.role === "farmer";
+    if (!blockedFarmer && !blockedBuyer) {
+      switchTab(requestedTab);
+      return;
+    }
+  }
   if (user.role === "farmer") {
     switchTab("farmer");
   } else if (user.role === "buyer") {
@@ -1539,6 +1587,7 @@ async function loadInitialData() {
     populateCommodityDropdowns();
     updateKPISummaries();
     renderListings();
+    renderBuyerMarketFeed();
     renderLivestock();
     loadMyLivestockListings();
     renderMatchListingSelector();
@@ -1726,11 +1775,12 @@ function renderListings() {
   }
 
   if (filtered.length === 0) {
+    const noInventory = state.listings.length === 0;
     grid.innerHTML = `
       <div class="col-span-full py-16 text-center text-slate-400">
         <i data-lucide="package-search" class="w-10 h-10 mx-auto text-slate-600 mb-2"></i>
-        <p class="text-sm font-semibold text-slate-300">No produce matches your active filters.</p>
-        <p class="text-xs text-slate-500 mt-1">Try clearing search terms or category filters.</p>
+        <p class="text-sm font-semibold text-slate-300">${noInventory ? "No produce batches listed yet." : "No produce matches your active filters."}</p>
+        <p class="text-xs text-slate-500 mt-1">${noInventory ? "Farmers can publish harvest batches from the List Produce tab." : "Try clearing search terms or category filters."}</p>
       </div>
     `;
     refreshIcons();
@@ -1971,6 +2021,11 @@ function renderMatchListingSelector() {
   const container = document.getElementById("matchListingSelector");
   if (!container) return;
 
+  if (!state.listings || state.listings.length === 0) {
+    container.innerHTML = `<div class="p-4 text-center text-xs text-slate-500 border border-emerald-900/30 rounded-lg bg-slate-950/40">No active produce batches yet. Farmers can list produce from List Produce.</div>`;
+    return;
+  }
+
   container.innerHTML = state.listings.map(item => {
     const isSelected = item.id === state.selectedMatchListingId;
     return `
@@ -2139,7 +2194,7 @@ function renderMatchCards(matches, listing) {
           </div>
           <div class="p-2 rounded bg-slate-950/60 border border-emerald-950">
             <div class="text-[10px] text-slate-500 font-medium">Est. Freight Cost</div>
-            <div class="font-bold text-white text-xs">$${bd.estimated_freight_cost.toFixed(2)}</div>
+            <div class="font-bold text-white text-xs">${Number.isFinite(Number(bd.estimated_freight_cost)) && bd.estimated_freight_cost !== null ? `$${Number(bd.estimated_freight_cost).toFixed(2)}` : "Unavailable"}</div>
             <div class="text-[10px] text-emerald-400">Score: ${bd.distance_score}/15</div>
           </div>
         </div>
@@ -2151,7 +2206,7 @@ function renderMatchCards(matches, listing) {
             Matching Engine Breakdown:
           </div>
           <ul class="space-y-1 text-slate-300 text-[11px] pl-4 list-disc">
-            ${bd.insights.map(i => `<li>${i}</li>`).join("")}
+            ${(bd.insights || []).map(i => `<li>${escapeHtml(i)}</li>`).join("")}
           </ul>
         </div>
 
@@ -2209,7 +2264,7 @@ function renderMarketwideMatches(topMatches) {
         </div>
 
         <div class="flex items-center justify-between text-xs pt-1">
-          <span class="text-[11px] text-slate-400 italic">${escapeHtml(bd.insights[0] || 'High mutual compatibility')}</span>
+          <span class="text-[11px] text-slate-400 italic">${escapeHtml((bd.insights && bd.insights[0]) || 'High mutual compatibility')}</span>
           <button onclick="openContractModalById(${l.id}, ${b.id}, ${Math.min(l.quantity_kg, b.target_quantity_kg)}, ${l.unit_price}, ${bd.distance_km == null ? 0 : bd.distance_km})"
             class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs flex items-center gap-1 transition">
             <i data-lucide="handshake" class="w-3.5 h-3.5"></i> Connect & Trade
@@ -2224,6 +2279,7 @@ function renderMarketwideMatches(topMatches) {
 
 // --- TAB 3: PRICE INTELLIGENCE & CHART.JS ---
 async function loadPricingData(cropName) {
+  if (!cropName) return;
   state.activePricingCrop = cropName;
   const statusEl = document.getElementById("chartStatusText");
   if (statusEl) statusEl.textContent = `Loading analytics for ${cropName}...`;
@@ -2532,7 +2588,7 @@ async function handleCreateListing(e) {
   const description = document.getElementById("flDescription")?.value.trim() || "Harvest batch inspected and certified ready for enterprise pickup.";
 
   const phone = document.getElementById("flPhone")?.value.trim() || "";
-  const flPhoneErr = validatePhoneNumber(phone, false);
+  const flPhoneErr = validatePhoneNumber(phone, false, true);
   if (flPhoneErr) {
     showToast(flPhoneErr, true);
     document.getElementById("flPhone")?.focus();
@@ -2541,12 +2597,21 @@ async function handleCreateListing(e) {
   // Upload photo if one was selected
   const photoUrl = await uploadPhotoFile("flPhoto");
 
-  // A real GPS fix is required; never create fake coordinates.
-  let gps;
-  try { gps = await ensureFreshGPS(); }
-  catch (err) { showToast(err.message, true); return; }
-  const lat = gps.latitude;
-  const lng = gps.longitude;
+  // Prefer live GPS fix; fall back cleanly on desktop or if GPS permission is denied.
+  let lat = state.userLat ?? 0.0;
+  let lng = state.userLng ?? 0.0;
+  try {
+    const gps = await ensureFreshGPS();
+    lat = gps.latitude;
+    lng = gps.longitude;
+  } catch (err) {
+    if (state.userLat != null && state.userLng != null) {
+      lat = state.userLat;
+      lng = state.userLng;
+    } else {
+      showToast(err.message);
+    }
+  }
 
   const matchedCommodity = state.commodities.find(
     c => (c.crop_name || "").toLowerCase() === cropName.toLowerCase()
@@ -2620,6 +2685,7 @@ async function handleCreateListing(e) {
     } catch (_) { state.listings.unshift(created); }
 
     renderListings();
+    renderBuyerMarketFeed();
     renderMatchListingSelector();
     updateKPISummaries();
     loadMyFarmerListings();
@@ -2792,6 +2858,7 @@ async function deleteMyListing(listingId) {
     if (!res.ok) throw new Error("Failed to remove listing");
     state.listings = state.listings.filter(l => l.id !== listingId);
     renderListings();
+    renderBuyerMarketFeed();
     renderMatchListingSelector();
     updateKPISummaries();
     loadMyFarmerListings();
@@ -2806,7 +2873,7 @@ async function deleteMyListing(listingId) {
 async function handleCreateBuyer(e) {
   e.preventDefault();
   const brPhone  = document.getElementById("brPhone")?.value.trim() || "";
-  const brPhoneErr = validatePhoneNumber(brPhone, false);
+  const brPhoneErr = validatePhoneNumber(brPhone, false, true);
   if (brPhoneErr) {
     showToast(brPhoneErr, true);
     document.getElementById("brPhone")?.focus();
@@ -2814,12 +2881,21 @@ async function handleCreateBuyer(e) {
   }
   const brPhotoUrl = await uploadPhotoFile("brPhoto");
 
-  // A real GPS fix is required; never create fake coordinates.
-  let gps;
-  try { gps = await ensureFreshGPS(); }
-  catch (err) { showToast(err.message, true); return; }
-  const bLat = gps.latitude;
-  const bLng = gps.longitude;
+  // Prefer live GPS fix; fall back cleanly on desktop or if GPS permission is denied.
+  let bLat = state.userLat ?? 0.0;
+  let bLng = state.userLng ?? 0.0;
+  try {
+    const gps = await ensureFreshGPS();
+    bLat = gps.latitude;
+    bLng = gps.longitude;
+  } catch (err) {
+    if (state.userLat != null && state.userLng != null) {
+      bLat = state.userLat;
+      bLng = state.userLng;
+    } else {
+      showToast(err.message);
+    }
+  }
 
   const buyerData = {
     buyer_name: document.getElementById("brBuyerName").value.trim(),
@@ -2897,19 +2973,25 @@ async function loadMyBuyerTenders() {
   const panel = document.getElementById("myBuyerTendersPanel");
   const listEl = document.getElementById("myBuyerTendersList");
   const countEl = document.getElementById("myBuyerTendersCount");
+  const marketPanel = document.getElementById("buyerMarketProductsPanel");
   if (!panel || !listEl || !state.currentUser) return;
   if (state.currentUser.role !== "buyer" && state.currentUser.role !== "admin") {
     panel.classList.add("hidden");
+    if (marketPanel) marketPanel.classList.add("hidden");
     return;
   }
+  if (marketPanel) marketPanel.classList.remove("hidden");
+  renderBuyerMarketFeed();
   try {
     const res = await authFetch(`${API_BASE}/api/users/${state.currentUser.id}/buyers`);
     if (!res.ok) return;
     const mine = (await res.json()).filter(b => b.status === "open");
+    state.myBuyerTenders = mine;
     panel.classList.remove("hidden");
     if (countEl) countEl.textContent = `${mine.length} open tender${mine.length === 1 ? "" : "s"}`;
     if (mine.length === 0) {
       listEl.innerHTML = `<div class="text-slate-500 py-3">You haven't posted any open procurement tenders yet.</div>`;
+      renderBuyerMarketFeed();
       return;
     }
     listEl.innerHTML = mine.map(b => `
@@ -2923,9 +3005,64 @@ async function loadMyBuyerTenders() {
         </button>
       </div>
     `).join("");
+    renderBuyerMarketFeed();
   } catch (e) {
     console.warn("Load my tenders error:", e);
   }
+}
+
+function renderBuyerMarketFeed() {
+  const listEl = document.getElementById("buyerMarketProductsList");
+  const countEl = document.getElementById("buyerMarketCount");
+  if (!listEl) return;
+
+  const query = (document.getElementById("buyerFeedSearchInput")?.value || "").toLowerCase().trim();
+  const matchOnly = document.getElementById("buyerFeedMatchOnly")?.checked || false;
+  const tenderCrops = new Set((state.myBuyerTenders || []).map(t => String(t.crop_name || "").toLowerCase()).filter(Boolean));
+
+  let items = (state.listings || []).filter(item => {
+    if (matchOnly && tenderCrops.size > 0 && !tenderCrops.has(String(item.crop_name || "").toLowerCase())) {
+      return false;
+    }
+    if (query) {
+      const hay = [item.crop_name, item.variety, item.farmer_name, item.farm_name, item.location_name, item.grade].join(" ").toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  if (countEl) countEl.textContent = `${items.length} product${items.length === 1 ? "" : "s"}`;
+
+  if (items.length === 0) {
+    listEl.innerHTML = `<div class="col-span-full text-center text-slate-500 py-6 bg-slate-950/40 rounded-lg border border-emerald-950">${(state.listings || []).length === 0 ? "No active farm produce batches available yet." : "No posted products match your current filter."}</div>`;
+    return;
+  }
+
+  listEl.innerHTML = items.slice(0, 12).map(item => {
+    const matchesTender = tenderCrops.has(String(item.crop_name || "").toLowerCase());
+    return `
+      <div class="p-3.5 rounded-lg bg-slate-950/75 border ${matchesTender ? 'border-emerald-500/60' : 'border-emerald-900/40'} flex flex-col justify-between gap-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="font-bold text-white flex items-center gap-1.5">
+              <span>${escapeHtml(item.crop_name)}</span>
+              ${matchesTender ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9px] uppercase font-bold">Matches Tender</span>` : ""}
+            </div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(item.farm_name || "Farm")} &bull; ${escapeHtml(item.location_name || "Kenya")}</div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="font-bold text-emerald-400">$${Number(item.unit_price || 0).toFixed(2)}/kg</div>
+            <div class="text-[10px] text-slate-400">${Number(item.quantity_kg || 0).toLocaleString()} kg</div>
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800/80">
+          <button type="button" onclick="openProductDetailModal(${item.id})" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition">View</button>
+          <button type="button" onclick="openChatWithListing(${item.id})" class="px-2.5 py-1 rounded bg-blue-950 hover:bg-blue-900 text-blue-300 border border-blue-800/60 text-[11px] font-semibold transition">Chat</button>
+          <button type="button" onclick="quickOrderFromListing(${item.id})" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-slate-950 text-[11px] font-bold transition">Order</button>
+        </div>
+      </div>
+    `;
+  }).join("");
 }
 
 async function deleteMyTender(buyerId) {
@@ -2933,6 +3070,7 @@ async function deleteMyTender(buyerId) {
     const res = await authFetch(`${API_BASE}/api/buyers/${buyerId}`, { method: "DELETE" });
     if (!res.ok) throw new Error("Failed to close tender");
     state.buyers = state.buyers.filter(b => b.id !== buyerId);
+    state.myBuyerTenders = (state.myBuyerTenders || []).filter(b => b.id !== buyerId);
     updateKPISummaries();
     loadMyBuyerTenders();
     showToast("Procurement tender closed.");
@@ -2943,48 +3081,72 @@ async function deleteMyTender(buyerId) {
 
 // --- CONTRACT EXECUTION MODAL ---
 function quickOrderFromListing(listingId) {
-  const listing = state.listings.find(l => l.id === listingId);
+  if (!state.currentUser || !state.currentUser.token) {
+    openAuthModal("login");
+    return;
+  }
+  const listing = state.listings.find(l => Number(l.id) === Number(listingId));
   if (!listing) return;
-  const loggedBuyerName = (state.currentUser && state.currentUser.role === "buyer")
-    ? (state.currentUser.entity_name || state.currentUser.full_name)
-    : null;
-  const matchedBuyer = state.buyers.find(b => b.crop_name.toLowerCase() === listing.crop_name.toLowerCase()) || {
-    id: 1,
-    buyer_name: loggedBuyerName || "Continental Grain & Food Processing Corp",
-    location_name: "Central Milling Terminal"
-  };
+  if (state.currentUser.role !== "buyer") {
+    showToast("Only Buyer accounts can place produce orders. Sign in or register as a Buyer to order.", true);
+    return;
+  }
+  if (Number(listing.user_id) === Number(state.currentUser.id)) {
+    showToast("You cannot place an order against your own listing.", true);
+    return;
+  }
+  const loggedBuyerName = state.currentUser.entity_name || state.currentUser.full_name || state.currentUser.username;
+  const ownTenders = (state.myBuyerTenders && state.myBuyerTenders.length > 0)
+    ? state.myBuyerTenders
+    : state.buyers.filter(b => Number(b.user_id) === Number(state.currentUser.id));
+  const matchedBuyer = ownTenders.find(b => String(b.crop_name || "").toLowerCase() === String(listing.crop_name || "").toLowerCase()) || null;
 
-  let distKm = 65.0;
-  if (listing.latitude && listing.longitude && matchedBuyer.latitude && matchedBuyer.longitude) {
-    const d = haversineKm(listing.latitude, listing.longitude, matchedBuyer.latitude, matchedBuyer.longitude);
+  let distKm = 0.0;
+  const bLat = matchedBuyer?.latitude || state.userLat;
+  const bLng = matchedBuyer?.longitude || state.userLng;
+  if (listing.latitude && listing.longitude && bLat != null && bLng != null) {
+    const d = haversineKm(listing.latitude, listing.longitude, bLat, bLng);
     if (d !== null) distKm = d;
   }
 
   openContractModal(
     listing.id,
-    matchedBuyer.id,
+    matchedBuyer ? matchedBuyer.id : null,
     listing.quantity_kg,
     listing.unit_price,
     listing.crop_name,
     listing.farmer_name,
-    loggedBuyerName || matchedBuyer.buyer_name,
+    loggedBuyerName || "Enterprise Buyer",
     distKm,
     loggedBuyerName
   );
 }
 
 function openContractModalById(listingId, buyerId, qty, price, distanceKm) {
-  const listing = state.listings.find(l => l.id === listingId) || {};
-  const buyer = state.buyers.find(b => b.id === buyerId) || {};
+  if (!state.currentUser || !state.currentUser.token) {
+    openAuthModal("login");
+    return;
+  }
+  if (state.currentUser.role !== "buyer") {
+    showToast("Only Buyer accounts can initiate produce purchase contracts.", true);
+    return;
+  }
+  const listing = state.listings.find(l => Number(l.id) === Number(listingId)) || {};
+  const buyer = state.buyers.find(b => Number(b.id) === Number(buyerId)) || {};
+  const isOwnBuyerTender = buyer && buyer.user_id && Number(buyer.user_id) === Number(state.currentUser.id);
+  const buyerDisplayName = isOwnBuyerTender
+    ? buyer.buyer_name
+    : (state.currentUser.entity_name || state.currentUser.full_name || "Enterprise Buyer");
   openContractModal(
     listingId,
-    buyerId,
+    isOwnBuyerTender ? buyerId : null,
     qty,
     price,
     listing.crop_name || "Commodity",
     listing.farmer_name || "Producer",
-    buyer.buyer_name || "Enterprise Buyer",
-    distanceKm || 50
+    buyerDisplayName,
+    distanceKm || 0,
+    buyerDisplayName
   );
 }
 
@@ -3054,6 +3216,10 @@ async function executeContractSubmission() {
     agreed_price_per_kg: price,
     user_id: state.currentUser?.id || null
   };
+  if (state.userLat != null && state.userLng != null) {
+    requestPayload.buyer_latitude = state.userLat;
+    requestPayload.buyer_longitude = state.userLng;
+  }
   if (state.pendingContract.customBuyerName) {
     requestPayload.buyer_name = state.pendingContract.customBuyerName;
   }
@@ -3085,6 +3251,7 @@ async function executeContractSubmission() {
     } catch (_) {}
 
     renderListings();
+    renderBuyerMarketFeed();
     renderMatchListingSelector();
     renderOrders();
     updateKPISummaries();
@@ -3120,6 +3287,19 @@ function renderOrders() {
 
   let sumUsd = 0;
   let sumKes = 0;
+  if (!state.orders || state.orders.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="10" class="px-4 py-10 text-center text-slate-500 text-xs">
+          No trade contracts or orders yet. Orders placed from Marketplace or Livestock will appear here.
+        </td>
+      </tr>
+    `;
+    if (totalValEl) totalValEl.textContent = "$0.00";
+    return;
+  }
+
+  const role = state.currentUser?.role || "buyer";
   tbody.innerHTML = state.orders.map(o => {
     const isLivestock = o.order_type === "livestock" || o.currency === "KES";
     const val = Number(o.total_value || 0);
@@ -3140,6 +3320,8 @@ function renderOrders() {
       ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[9px] uppercase font-bold">Livestock</span>`
       : `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 text-[9px] uppercase font-bold">Crop</span>`;
     const st = statusStyles[o.status] || statusStyles.contract_confirmed;
+    const canFarmerEdit = role === "farmer" || role === "admin";
+    const canBuyerEdit = role === "buyer" || role === "admin";
     return `
       <tr class="hover:bg-slate-900/90 transition text-xs">
         <td class="px-4 py-3 font-mono font-bold text-emerald-400">#AG-${o.id}</td>
@@ -3153,16 +3335,16 @@ function renderOrders() {
         <td class="px-4 py-3 text-center">
           <select onchange="updateOrderStatus(${o.id}, this.value)"
             class="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-slate-950 focus:outline-none cursor-pointer ${st.cls}">
-            <option value="contract_confirmed" ${o.status === 'contract_confirmed' ? 'selected' : ''}>Confirmed</option>
-            <option value="in_transit" ${o.status === 'in_transit' ? 'selected' : ''}>In Transit</option>
-            <option value="delivered" ${o.status === 'delivered' ? 'selected' : ''}>Delivered</option>
-            <option value="cancelled" ${o.status === 'cancelled' ? 'selected' : ''}>Cancelled</option>
+            <option value="contract_confirmed" ${o.status === 'contract_confirmed' ? 'selected' : ''} ${!canBuyerEdit ? 'disabled' : ''}>Confirmed</option>
+            <option value="in_transit" ${o.status === 'in_transit' ? 'selected' : ''} ${!canFarmerEdit ? 'disabled' : ''}>In Transit</option>
+            <option value="delivered" ${o.status === 'delivered' ? 'selected' : ''} ${!canFarmerEdit ? 'disabled' : ''}>Delivered</option>
+            <option value="cancelled" ${o.status === 'cancelled' ? 'selected' : ''} ${!canBuyerEdit ? 'disabled' : ''}>Cancelled</option>
           </select>
         </td>
         <td class="px-4 py-3 text-center">
-          <button onclick="openReviewModal(${o.id})" class="px-2 py-1 rounded-lg bg-harvest-500/10 hover:bg-harvest-500/20 text-harvest-400 border border-harvest-500/30 text-[10px] font-semibold inline-flex items-center gap-1 transition">
-            <i data-lucide="star" class="w-3 h-3"></i>Review
-          </button>
+          ${o.status === 'delivered'
+            ? `<button onclick="openReviewModal(${o.id})" class="px-2 py-1 rounded-lg bg-harvest-500/10 hover:bg-harvest-500/20 text-harvest-400 border border-harvest-500/30 text-[10px] font-semibold inline-flex items-center gap-1 transition"><i data-lucide="star" class="w-3 h-3"></i>Review</button>`
+            : `<span class="text-[10px] text-slate-500" title="Available after order is marked Delivered">After delivery</span>`}
         </td>
       </tr>
     `;
@@ -3187,7 +3369,10 @@ async function updateOrderStatus(orderId, newStatus) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: newStatus })
     });
-    if (!res.ok) throw new Error("Failed to update order status");
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || "Failed to update order status");
+    }
     const updated = await res.json();
     const idx = state.orders.findIndex(o => o.id === orderId);
     if (idx !== -1) state.orders[idx] = updated;
@@ -3436,13 +3621,16 @@ async function submitReview(reviewerId, revieweeId, orderId) {
         order_id: orderId
       })
     });
-    if (!res.ok) throw new Error("Review failed");
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || "Failed to submit review");
+    }
     showToast(`${rating}★ review submitted! Thank you.`);
     const modal = document.getElementById("reviewModal");
     if (modal) { modal.close(); modal.remove(); }
     loadMyReviews();
   } catch (e) {
-    showToast("Failed to submit review", true);
+    showToast(e.message || "Failed to submit review", true);
   }
 }
 
@@ -4098,7 +4286,7 @@ function openLivestockSellModal(editId = null) {
       document.getElementById("lvHealthStatus").value = existing.health_status || "Vaccinated & Healthy";
       document.getElementById("lvVaccinationDetails").value = existing.vaccination_details || "";
       document.getElementById("lvLocationName").value = existing.location_name || "";
-      document.getElementById("lvPhone").value = existing.phone || "";
+      document.getElementById("lvPhone").value = formatLocalKenyanPhone(existing.phone || "");
       document.getElementById("lvDescription").value = existing.description || "";
     }
   } else {
@@ -4125,7 +4313,7 @@ async function handleSaveLivestock(e) {
   }
 
   const phone = document.getElementById("lvPhone")?.value.trim() || "";
-  const phoneErr = validatePhoneNumber(phone, false);
+  const phoneErr = validatePhoneNumber(phone, false, true);
   if (phoneErr) {
     showToast(phoneErr, true);
     document.getElementById("lvPhone")?.focus();

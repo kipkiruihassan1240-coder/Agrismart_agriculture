@@ -1110,7 +1110,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label class="block text-xs font-semibold text-slate-300 mb-1">Contact Phone Number</label>
-                <input type="tel" id="flPhone" inputmode="tel" pattern="^\+?[0-9\s\-\(\)]{9,20}$" oninput="sanitizePhoneInput(this)" placeholder="e.g. 0712345678 or +254712345678"
+                <input type="tel" id="flPhone" inputmode="tel" pattern="^(?:\+?254|0)[17]\d{8}$" oninput="sanitizeOptionalContactPhone(this)" placeholder="e.g. 0712345678 or +254712345678"
                   class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
                 <p class="text-[10px] text-slate-500 mt-0.5">Digits only (no letters), formatted to +254XXXXXXXXX</p>
               </div>
@@ -1335,7 +1335,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-semibold text-slate-300 mb-1">Contact Phone Number</label>
-              <input type="tel" id="brPhone" inputmode="tel" pattern="^\+?[0-9\s\-\(\)]{9,20}$" oninput="sanitizePhoneInput(this)" placeholder="e.g. 0712345678 or +254712345678"
+              <input type="tel" id="brPhone" inputmode="tel" pattern="^(?:\+?254|0)[17]\d{8}$" oninput="sanitizeOptionalContactPhone(this)" placeholder="e.g. 0712345678 or +254712345678"
                 class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
               <p class="text-[10px] text-slate-500 mt-0.5">Digits only (no letters), auto-formatted to +254XXXXXXXXX</p>
             </div>
@@ -2180,7 +2180,7 @@
           </div>
           <div>
             <label class="block text-slate-300 font-semibold mb-1">Contact Phone Number</label>
-            <input type="tel" id="lvPhone" inputmode="tel" pattern="^\+?[0-9\s\-\(\)]{9,20}$" oninput="sanitizePhoneInput(this)" placeholder="e.g. 0712345678"
+            <input type="tel" id="lvPhone" inputmode="tel" pattern="^(?:\+?254|0)[17]\d{8}$" oninput="sanitizeOptionalContactPhone(this)" placeholder="e.g. 0712345678"
               class="w-full bg-slate-950 border border-emerald-900/50 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-harvest-500">
           </div>
         </div>
